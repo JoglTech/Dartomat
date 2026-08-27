@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Dartomat.theme
 
 ApplicationWindow {
     id: root
@@ -12,18 +11,10 @@ ApplicationWindow {
     
     property int currentPageIndex: 0
     
-    readonly property var pages: [
-        { name: "Home", component: homePage },
-        { name: "Game", component: gamePage },
-        { name: "Players", component: playersPage },
-        { name: "Statistics", component: statisticsPage },
-        { name: "Settings", component: settingsPage }
-    ]
-    
     background: Rectangle {
         gradient: Gradient {
-            GradientStop { position: 0.0; color: colors.bgTop }
-            GradientStop { position: 1.0; color: colors.bgBottom }
+            GradientStop { position: 0.0; color: "#04131b" }
+            GradientStop { position: 1.0; color: "#071f24" }
         }
     }
     
@@ -44,7 +35,7 @@ ApplicationWindow {
                 width: 42
                 height: 42
                 radius: 21
-                color: theme.primaryColor
+                color: "#18c6b5"
                 Rectangle {
                     width: 18
                     height: 18
@@ -57,8 +48,8 @@ ApplicationWindow {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 2
-                Label { text: "Dartomat"; color: colors.textStrong; font.pixelSize: 22; font.bold: true }
-                Label { text: pages[currentPageIndex].name; color: colors.textMuted }
+                Label { text: "Dartomat"; color: "#eef7f8"; font.pixelSize: 22; font.bold: true }
+                Label { text: pages[currentPageIndex].name; color: "#94a3ad" }
             }
             
             RowLayout {
@@ -69,12 +60,12 @@ ApplicationWindow {
                         width: 88
                         height: 30
                         radius: 15
-                        color: index === currentPageIndex ? theme.primaryColor : Qt.rgba(255, 255, 255, 0.07)
-                        border.color: index === currentPageIndex ? theme.primaryColor : Qt.rgba(255, 255, 255, 0.10)
+                        color: index === currentPageIndex ? "#18c6b5" : Qt.rgba(255, 255, 255, 0.07)
+                        border.color: index === currentPageIndex ? "#18c6b5" : Qt.rgba(255, 255, 255, 0.10)
                         Label {
                             anchors.centerIn: parent
                             text: pages[index].name
-                            color: index === currentPageIndex ? "#04131b" : colors.textMuted
+                            color: index === currentPageIndex ? "#04131b" : "#94a3ad"
                             font.pixelSize: 13
                             font.bold: true
                         }
@@ -89,10 +80,18 @@ ApplicationWindow {
         anchors.fill: parent
         anchors.margins: 20
         currentIndex: currentPageIndex
-        Component { id: homePage; HomePage {} }
-        Component { id: gamePage; GamePage {} }
-        Component { id: playersPage; PlayersPage {} }
-        Component { id: statisticsPage; StatisticsPage {} }
-        Component { id: settingsPage; SettingsPage {} }
+        HomePage { id: homePage }
+        GamePage { id: gamePage }
+        PlayersPage { id: playersPage }
+        StatisticsPage { id: statisticsPage }
+        SettingsPage { id: settingsPage }
     }
+    
+    readonly property var pages: [
+        { name: "Home", component: homePage },
+        { name: "Game", component: gamePage },
+        { name: "Players", component: playersPage },
+        { name: "Statistics", component: statisticsPage },
+        { name: "Settings", component: settingsPage }
+    ]
 }

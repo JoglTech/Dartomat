@@ -1,21 +1,7 @@
 # Dartomat App - Main application target
 
-set(QML_FILES
-    qml/Main.qml
-    qml/App.qml
-    qml/pages/HomePage.qml
-    qml/pages/GamePage.qml
-    qml/pages/PlayersPage.qml
-    qml/pages/StatisticsPage.qml
-    qml/pages/SettingsPage.qml
-    qml/components/Dartboard.qml
-    qml/components/ScoreDisplay.qml
-    qml/components/PlayerCard.qml
-    qml/components/ConnectionIndicator.qml
-    qml/theme/Colors.qml
-    qml/theme/Fonts.qml
-    qml/theme/Theme.qml
-)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
 
 add_executable(Dartomat
     main.cpp
@@ -27,7 +13,7 @@ add_executable(Dartomat
     controllers/StatisticsController.hpp
     controllers/SettingsController.cpp
     controllers/SettingsController.hpp
-    ${QML_FILES}
+    qml.qrc
 )
 
 set_target_properties(Dartomat PROPERTIES
@@ -45,9 +31,6 @@ target_link_libraries(Dartomat PRIVATE
     DartomatDevice
     DartomatStorage
 )
-
-set(CMAKE_AUTOMOC ON)
-set(CMAKE_AUTORCC ON)
 
 target_include_directories(Dartomat PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
