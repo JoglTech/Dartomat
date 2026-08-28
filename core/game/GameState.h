@@ -3,13 +3,22 @@
 
 namespace dartomat::core {
 
-// Placeholder for the overall state of a game. Values will be refined once
-// game logic is implemented.
+// Overall progress of a match.
 enum class GameState
 {
     NotStarted,
     InProgress,
-    Finished
+    LegFinished,
+    SetFinished,
+    MatchFinished
+};
+
+// Rule for what a player must finish a leg on.
+enum class CheckoutRule
+{
+    StraightOut,
+    DoubleOut,
+    MasterOut
 };
 
 } // namespace dartomat::core

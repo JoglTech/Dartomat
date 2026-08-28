@@ -1,9 +1,239 @@
 #include "core/game/GameEngine.h"
 
+#include <algorithm>
+#include <cstddef>
+#include <utility>
+
 namespace dartomat::core {
 
-GameEngine::GameEngine() = default;
+GameEngine::GameEngine()
+    : mState(GameState::NotStarted)
+    , mCurrentPlayerIndex(0)
+    , mDartsInCurrentTurn(0)
+    , mCurrentSetNumber(0)
+    , mCurrentLegNumberInSet(0)
+    , mLegStarterIndex(0)
+{
+}
 
-GameEngine::~GameEngine() = default;
+void GameEngine::startGame(const std::vector<std::string> &playerNames, const GameConfig &config)
+{
+    if (playerNames.empty()) {
+        return;
+    }
+
+    mConfig = config;
+
+    mPlayers.clear();
+    mPlayers.reserve(playerNames.size());
+    for (std::size_t i = 0; i < playerNames.size(); ++i) {
+        mPlayers.emplace_back(static_cast<int>(i), playerNames[i]);
+    }
+
+    mLegsWonInSet.assign(mPlayers.size(), 0);
+    mSetsWon.assign(mPlayers.size(), 0);
+
+    mCurrentSetNumber = 1;
+    mCurrentLegNumberInSet = 1;
+    mLegStarterIndex = 0;
+    mCurrentPlayerIndex = 0;
+    mDartsInCurrentTurn = 0;
+    mUndoStack.clear();
+
+    for (auto &player : mPlayers) {
+        player.setScore(mConfig.startingScore);
+        player.resetForNewLeg();
+    }
+
+    mState = GameState::InProgress;
+}
+
+void GameEngine::recordThrow(const Dart &dart)
+{
+    if (mState != GameState::InProgress) {
+        return;
+    }
+
+    const int playerIndex = mCurrentPlayerIndex;
+    Player &player = mPlayers[playerIndex];
+    const int scoreBefore = player.getScore();
+
+    Snapshot snapshot;
+    snapshot.playerIndex = playerIndex;
+    snapshot.playerScoreBefore = scoreBefore;
+    snapshot.currentPlayerIndexBefore = mCurrentPlayerIndex;
+    snapshot.dartsInCurrentTurnBefore = mDartsInCurrentTurn;
+    snapshot.stateBefore = mState;
+    snapshot.currentSetNumberBefore = mCurrentSetNumber;
+    snapshot.currentLegNumberInSetBefore = mCurrentLegNumberInSet;
+    snapshot.legsWonInSetBefore = mLegsWonInSet;
+    snapshot.setsWonBefore = mSetsWon;
+    snapshot.legStarterIndexBefore = mLegStarterIndex;
+    mUndoStack.push_back(std::move(snapshot));
+
+    player.recordThrow(dart);
+    ++mDartsInCurrentTurn;
+
+    const int remaining = scoreBefore - dart.getPoints();
+
+    bool bust = false;
+    bool checkedOut = false;
+
+    if (remaining < 0) {
+        bust = true;
+    } else if (remaining == 0) {
+        if (isCheckoutValid(dart)) {
+            checkedOut = true;
+        } else {
+            bust = true;
+        }
+    } else if (remaining == 1 && mConfig.checkoutRule == CheckoutRule::DoubleOut) {
+        // No possible double finishes on a remaining score of 1.
+        bust = true;
+    }
+
+    if (checkedOut) {
+        player.setScore(0);
+        ++mLegsWonInSet[playerIndex];
+
+        if (mLegsWonInSet[playerIndex] >= mConfig.legsToWinSet) {
+            ++mSetsWon[playerIndex];
+            mState = (mSetsWon[playerIndex] >= mConfig.setsToWinMatch)
+                ? GameState::MatchFinished
+                : GameState::SetFinished;
+        } else {
+            mState = GameState::LegFinished;
+        }
+        return;
+    }
+
+    if (bust) {
+        player.setScore(scoreBefore);
+        advanceTurn();
+        return;
+    }
+
+    player.setScore(remaining);
+
+    if (mDartsInCurrentTurn >= 3) {
+        advanceTurn();
+    }
+}
+
+void GameEngine::undoLastThrow()
+{
+    if (mUndoStack.empty()) {
+        return;
+    }
+
+    Snapshot snapshot = std::move(mUndoStack.back());
+    mUndoStack.pop_back();
+
+    Player &player = mPlayers[snapshot.playerIndex];
+    player.undoLastThrow();
+    player.setScore(snapshot.playerScoreBefore);
+
+    mCurrentPlayerIndex = snapshot.currentPlayerIndexBefore;
+    mDartsInCurrentTurn = snapshot.dartsInCurrentTurnBefore;
+    mState = snapshot.stateBefore;
+    mCurrentSetNumber = snapshot.currentSetNumberBefore;
+    mCurrentLegNumberInSet = snapshot.currentLegNumberInSetBefore;
+    mLegsWonInSet = snapshot.legsWonInSetBefore;
+    mSetsWon = snapshot.setsWonBefore;
+    mLegStarterIndex = snapshot.legStarterIndexBefore;
+}
+
+void GameEngine::startNextLeg()
+{
+    if (mState != GameState::LegFinished && mState != GameState::SetFinished) {
+        return;
+    }
+
+    if (mState == GameState::SetFinished) {
+        ++mCurrentSetNumber;
+        mCurrentLegNumberInSet = 0;
+        std::fill(mLegsWonInSet.begin(), mLegsWonInSet.end(), 0);
+    }
+
+    for (auto &player : mPlayers) {
+        player.setScore(mConfig.startingScore);
+        player.resetForNewLeg();
+    }
+
+    ++mCurrentLegNumberInSet;
+    mLegStarterIndex = (mLegStarterIndex + 1) % static_cast<int>(mPlayers.size());
+    mCurrentPlayerIndex = mLegStarterIndex;
+    mDartsInCurrentTurn = 0;
+
+    // The undo stack cannot cross a leg reset (player histories/scores are
+    // reset outside of recordThrow's per-throw snapshots), so start clean.
+    mUndoStack.clear();
+
+    mState = GameState::InProgress;
+}
+
+bool GameEngine::isCheckoutValid(const Dart &finishingDart) const
+{
+    switch (mConfig.checkoutRule) {
+    case CheckoutRule::StraightOut:
+        return true;
+    case CheckoutRule::DoubleOut:
+        return finishingDart.isDouble();
+    case CheckoutRule::MasterOut:
+        return finishingDart.isDouble() || finishingDart.getRing() == Ring::Treble;
+    }
+    return false;
+}
+
+void GameEngine::advanceTurn()
+{
+    mDartsInCurrentTurn = 0;
+    mCurrentPlayerIndex = (mCurrentPlayerIndex + 1) % static_cast<int>(mPlayers.size());
+}
+
+GameState GameEngine::getState() const
+{
+    return mState;
+}
+
+const GameConfig &GameEngine::getConfig() const
+{
+    return mConfig;
+}
+
+const std::vector<Player> &GameEngine::getPlayers() const
+{
+    return mPlayers;
+}
+
+int GameEngine::getCurrentPlayerIndex() const
+{
+    return mCurrentPlayerIndex;
+}
+
+int GameEngine::getDartsThrownInCurrentTurn() const
+{
+    return mDartsInCurrentTurn;
+}
+
+int GameEngine::getCurrentSetNumber() const
+{
+    return mCurrentSetNumber;
+}
+
+int GameEngine::getCurrentLegNumberInSet() const
+{
+    return mCurrentLegNumberInSet;
+}
+
+int GameEngine::getLegsWon(int playerIndex) const
+{
+    return mLegsWonInSet[playerIndex];
+}
+
+int GameEngine::getSetsWon(int playerIndex) const
+{
+    return mSetsWon[playerIndex];
+}
 
 } // namespace dartomat::core

@@ -14,19 +14,43 @@ depends on all three.
 
 ## Phase 1 — Core: Game Domain (`core/game/`)
 
-- [ ] Decide which game variant(s) to support first (e.g. X01 — 301/501/701) and note it here
-- [ ] `Dart`: add fields for a single throw (segment value, ring/multiplier: single/double/treble, bullseye handling)
-- [ ] `Dart`: add a method to compute the point value of one throw
-- [ ] `Player`: add fields (name, id, running score, throw history)
-- [ ] `Player`: add methods to record a throw and query current score
-- [ ] `GameState`: extend enum if needed (e.g. `WaitingForPlayers`, per-leg/set states)
-- [ ] `GameEngine`: decide turn structure (3 darts per turn, player rotation)
-- [ ] `GameEngine`: implement starting a game (players, starting score)
-- [ ] `GameEngine`: implement recording a dart throw and advancing turn state
-- [ ] `GameEngine`: implement bust detection (score below zero / below 2 for X01)
-- [ ] `GameEngine`: implement checkout / win detection rules
-- [ ] `GameEngine`: implement undo of the last throw (useful for manual correction)
-- [ ] Write real unit tests in `tests/test_game.cpp` covering the above (replace the placeholder)
+### Decisions (locked in 2026-08-28)
+
+- **Variant**: configurable X01 — starting score (301/501/701/...) is a parameter, not hardcoded.
+- **Checkout rule**: configurable parameter — double out / straight out / master out.
+- **Legs & sets**: fully tracked now — a match has sets, a set has legs, both `legsToWin`/`setsToWin` are configurable parameters.
+- **Players**: 1–N players per game (solo practice is a valid game).
+- **Turn size**: fixed 3 darts per turn.
+- **Leg starter**: alternates each leg. The very first leg of a match is started by the first player in the players list.
+- **Undo**: full undo stack — can step back through every recorded throw in the current leg (or further), not just the last one.
+- **Dart data model**: a throw is stored as `sector` (1–20, or 25 for bull) + `ring` (single/double/treble/outer-bull/inner-bull); point value is derived from that, not stored directly.
+- **GameState**: expanded now to cover leg/set/match completion (see task below), not just Not Started/In Progress/Finished.
+- **Bust rule**: derived from the checkout rule — bust (turn's score change discarded, turn passes) when the resulting score is `< 0`, or `== 0` on a dart that doesn't satisfy the active checkout rule (e.g. not a double, when double-out is active), or (double-out only) `== 1` since no possible finish remains.
+- **Bullseye**: inner bull (50) counts as a valid "double" for double-out checkout purposes.
+
+### Tasks
+
+- [x] `Dart`: add `sector` (int, 1–20 or 25) and `ring` (enum: Single/Double/Treble/OuterBull/InnerBull) fields
+- [x] `Dart`: add a method to compute the point value of one throw from `sector`/`ring`
+- [x] `Dart`: add a method to report whether the throw counts as a "double" (for checkout validation — includes inner bull)
+- [x] `Player`: add fields (name, id, current score, throw history for the current leg)
+- [x] `Player`: add methods to record a throw and query current score
+- [x] `GameState`: expand enum — e.g. `NotStarted`, `InProgress`, `LegFinished`, `SetFinished`, `MatchFinished`
+- [x] Add a `CheckoutRule` enum (DoubleOut/StraightOut/MasterOut) — likely lives in `GameState.h` or its own header
+- [x] `GameEngine`: constructor/start-game takes config: players list, starting score, checkout rule, legs-to-win-a-set, sets-to-win-a-match
+- [x] `GameEngine`: implement player rotation within a leg (3 darts per turn, then next player)
+- [x] `GameEngine`: implement recording a dart throw and advancing turn/leg/set/match state
+- [x] `GameEngine`: implement the bust rule described above
+- [x] `GameEngine`: implement checkout / leg-won detection using the active `CheckoutRule`
+- [x] `GameEngine`: implement leg → set → match progression (start next leg, alternate leg starter, roll into next set, detect match won)
+- [x] `GameEngine`: implement a full undo stack (undo last throw, repeatable)
+- [x] Write real unit tests in `tests/test_game.cpp` covering: normal scoring, bust conditions, each checkout rule, leg/set/match progression, leg-starter alternation, undo (replace the placeholder)
+
+### Implementation notes
+
+- Progression is **not** automatic on checkout: `recordThrow()` stops at `LegFinished`/`SetFinished`/`MatchFinished` and leaves state there. A new method `GameEngine::startNextLeg()` must be called explicitly (e.g. once the UI has shown a "leg won" screen and the user taps continue) to reset scores/throw history and move to the next leg or set. This wasn't spelled out in the original task list — flagging it since it's a design call: if you'd rather auto-advance immediately, this is the method to change.
+- The undo stack is cleared on `startNextLeg()` — undo only ever reverts throws within the *current* leg, not across a leg boundary.
+- Getters across `Dart`/`Player`/`GameEngine` use a `getX()` prefix (e.g. `getScore()`, `getState()`), per your convention — `isDouble()` kept its `isX` form as a boolean predicate rather than becoming `getIsDouble()`.
 
 ## Phase 2 — Core: Scoring (`core/scoring/`)
 
