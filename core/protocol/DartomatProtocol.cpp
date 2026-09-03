@@ -1,9 +1,152 @@
 #include "core/protocol/DartomatProtocol.h"
 
+#include <sstream>
+
 namespace dartomat::core {
 
 DartomatProtocol::DartomatProtocol() = default;
 
-DartomatProtocol::~DartomatProtocol() = default;
+std::optional<Ring> DartomatProtocol::parseRing(const std::string &token) const
+{
+    if (token == "MISS") {
+        return Ring::Miss;
+    }
+    if (token == "SINGLE") {
+        return Ring::Single;
+    }
+    if (token == "DOUBLE") {
+        return Ring::Double;
+    }
+    if (token == "TREBLE") {
+        return Ring::Treble;
+    }
+    if (token == "OUTER_BULL") {
+        return Ring::OuterBull;
+    }
+    if (token == "INNER_BULL") {
+        return Ring::InnerBull;
+    }
+    return std::nullopt;
+}
+
+std::string DartomatProtocol::ringToToken(Ring ring) const
+{
+    switch (ring) {
+    case Ring::Miss:
+        return "MISS";
+    case Ring::Single:
+        return "SINGLE";
+    case Ring::Double:
+        return "DOUBLE";
+    case Ring::Treble:
+        return "TREBLE";
+    case Ring::OuterBull:
+        return "OUTER_BULL";
+    case Ring::InnerBull:
+        return "INNER_BULL";
+    }
+    return "MISS";
+}
+
+std::optional<DeviceMessage> DartomatProtocol::decode(const std::string &line) const
+{
+    std::istringstream stream(line);
+    std::string command;
+    if (!(stream >> command)) {
+        return std::nullopt;
+    }
+
+    if (command == "HIT") {
+        int sector = 0;
+        std::string ringToken;
+        if (!(stream >> sector >> ringToken)) {
+            return std::nullopt;
+        }
+
+        const std::optional<Ring> ring = parseRing(ringToken);
+        if (!ring) {
+            return std::nullopt;
+        }
+
+        return DeviceMessage::hit(sector, *ring);
+    }
+
+    if (command == "CAPABILITIES") {
+        DeviceCapabilities capabilities;
+        std::string supportedRingsToken;
+        if (!(stream >> capabilities.deviceId >> capabilities.firmwareVersion
+              >> capabilities.protocolVersion >> capabilities.boardModel
+              >> capabilities.batteryPercent >> supportedRingsToken)) {
+            return std::nullopt;
+        }
+
+        std::istringstream ringsStream(supportedRingsToken);
+        std::string ringToken;
+        while (std::getline(ringsStream, ringToken, ',')) {
+            const std::optional<Ring> ring = parseRing(ringToken);
+            if (!ring) {
+                return std::nullopt;
+            }
+            capabilities.supportedRings.push_back(*ring);
+        }
+
+        return DeviceMessage::capabilities(capabilities);
+    }
+
+    if (command == "HEARTBEAT") {
+        return DeviceMessage::heartbeat();
+    }
+
+    if (command == "ERROR") {
+        int code = 0;
+        if (!(stream >> code)) {
+            return std::nullopt;
+        }
+
+        std::string message;
+        std::getline(stream, message);
+        if (!message.empty() && message.front() == ' ') {
+            message.erase(0, 1);
+        }
+
+        return DeviceMessage::error(code, message);
+    }
+
+    return std::nullopt;
+}
+
+std::string DartomatProtocol::encode(const DeviceMessage &message) const
+{
+    switch (message.getType()) {
+    case DeviceMessageType::Hit:
+        return "HIT " + std::to_string(message.getHitSector()) + " " + ringToToken(message.getHitRing());
+
+    case DeviceMessageType::Capabilities: {
+        const DeviceCapabilities &capabilities = message.getCapabilities();
+
+        std::string supportedRings;
+        bool first = true;
+        for (Ring ring : capabilities.supportedRings) {
+            if (!first) {
+                supportedRings += ",";
+            }
+            supportedRings += ringToToken(ring);
+            first = false;
+        }
+
+        return "CAPABILITIES " + capabilities.deviceId + " " + capabilities.firmwareVersion + " "
+            + capabilities.protocolVersion + " " + capabilities.boardModel + " "
+            + std::to_string(capabilities.batteryPercent) + " " + supportedRings;
+    }
+
+    case DeviceMessageType::Heartbeat:
+        return "HEARTBEAT";
+
+    case DeviceMessageType::Error:
+        return "ERROR " + std::to_string(message.getErrorCode()) + " " + message.getErrorMessage();
+    }
+
+    return "";
+}
 
 } // namespace dartomat::core

@@ -1,12 +1,59 @@
 #ifndef DARTOMAT_CORE_PROTOCOL_DEVICEMESSAGE_H
 #define DARTOMAT_CORE_PROTOCOL_DEVICEMESSAGE_H
 
+#include <string>
+
+#include "core/game/Dart.h"
+#include "core/protocol/DeviceCapabilities.h"
+
 namespace dartomat::core {
 
-// Placeholder for a message exchanged with a dart-scoring device. Fields
-// will be added once the device protocol is implemented.
-struct DeviceMessage
+// Which kind of message this is.
+enum class DeviceMessageType
 {
+    Hit,
+    Capabilities,
+    Heartbeat,
+    Error
+};
+
+// A decoded message to/from the physical dart-scoring device. Only the
+// field(s) matching getType() are meaningful.
+//
+// A Hit message carries the raw, not-yet-validated sector/ring the device
+// reported -- DartomatProtocol only decodes the wire format, it doesn't
+// judge whether a hit is possible. ScoringEngine::validate() is what turns
+// this raw data into a trustworthy Dart before it reaches GameEngine.
+class DeviceMessage
+{
+public:
+    static DeviceMessage hit(int sector, Ring ring);
+    static DeviceMessage capabilities(const DeviceCapabilities &capabilities);
+    static DeviceMessage heartbeat();
+    static DeviceMessage error(int code, std::string message);
+
+    DeviceMessageType getType() const;
+
+    // Meaningful only when getType() == Hit.
+    int getHitSector() const;
+    Ring getHitRing() const;
+
+    // Meaningful only when getType() == Capabilities.
+    const DeviceCapabilities &getCapabilities() const;
+
+    // Meaningful only when getType() == Error.
+    int getErrorCode() const;
+    const std::string &getErrorMessage() const;
+
+private:
+    explicit DeviceMessage(DeviceMessageType type);
+
+    DeviceMessageType mType;
+    int mHitSector;
+    Ring mHitRing;
+    DeviceCapabilities mCapabilities;
+    int mErrorCode;
+    std::string mErrorMessage;
 };
 
 } // namespace dartomat::core

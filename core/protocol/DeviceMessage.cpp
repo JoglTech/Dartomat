@@ -1,0 +1,73 @@
+#include "core/protocol/DeviceMessage.h"
+
+#include <utility>
+
+namespace dartomat::core {
+
+DeviceMessage::DeviceMessage(DeviceMessageType type)
+    : mType(type)
+    , mHitSector(0)
+    , mHitRing(Ring::Miss)
+    , mErrorCode(0)
+{
+}
+
+DeviceMessage DeviceMessage::hit(int sector, Ring ring)
+{
+    DeviceMessage message(DeviceMessageType::Hit);
+    message.mHitSector = sector;
+    message.mHitRing = ring;
+    return message;
+}
+
+DeviceMessage DeviceMessage::capabilities(const DeviceCapabilities &capabilities)
+{
+    DeviceMessage message(DeviceMessageType::Capabilities);
+    message.mCapabilities = capabilities;
+    return message;
+}
+
+DeviceMessage DeviceMessage::heartbeat()
+{
+    return DeviceMessage(DeviceMessageType::Heartbeat);
+}
+
+DeviceMessage DeviceMessage::error(int code, std::string message)
+{
+    DeviceMessage deviceMessage(DeviceMessageType::Error);
+    deviceMessage.mErrorCode = code;
+    deviceMessage.mErrorMessage = std::move(message);
+    return deviceMessage;
+}
+
+DeviceMessageType DeviceMessage::getType() const
+{
+    return mType;
+}
+
+int DeviceMessage::getHitSector() const
+{
+    return mHitSector;
+}
+
+Ring DeviceMessage::getHitRing() const
+{
+    return mHitRing;
+}
+
+const DeviceCapabilities &DeviceMessage::getCapabilities() const
+{
+    return mCapabilities;
+}
+
+int DeviceMessage::getErrorCode() const
+{
+    return mErrorCode;
+}
+
+const std::string &DeviceMessage::getErrorMessage() const
+{
+    return mErrorMessage;
+}
+
+} // namespace dartomat::core

@@ -54,32 +54,91 @@ depends on all three.
 
 ## Phase 2 — Core: Scoring (`core/scoring/`)
 
-- [ ] `Score`: define fields (raw value, multiplier applied, resulting points)
-- [ ] `ScoringEngine`: implement mapping from a raw device hit (sector + ring) to a `Score`
-- [ ] `ScoringEngine`: implement validation of impossible/out-of-range hits
-- [ ] Decide how `ScoringEngine` and `GameEngine` interact (who calls whom)
-- [ ] Add unit tests for scoring edge cases (bullseye, miss, treble 20, etc.)
+### Decisions (locked in 2026-09-03)
+
+- **ScoringEngine's role**: given Phase 1's `Dart` already computes `getPoints()`/`isDouble()`, `ScoringEngine` is *not* a duplicate scoring calculator. It's a validation gatekeeper: turns a raw `(sector, ring)` hit into a `Dart`, or rejects it if that combination isn't possible on a real board.
+- **Score's meaning**: a validation result wrapping a `Dart` — either valid (holds a `Dart`) or invalid (holds nothing usable), functioning like a named `optional<Dart>`. No separate error-reason field.
+- **Invalid-hit reporting**: optional/nullable style, no exceptions — `Score::isValid()` is false and `getDart()` is meaningless, no error string attached.
+- **Validation rule**: sector must follow the same convention `Dart.h` already documents — 1–20 for Single/Double/Treble, exactly 25 for OuterBull/InnerBull, exactly 0 for Miss. Anything else is invalid.
+- **ScoringEngine ↔ GameEngine interaction**: one-way, upstream only. Whatever produces raw hits (later: `DeviceController`) calls `ScoringEngine::validate()` first to get a `Dart`, then passes that into `GameEngine::recordThrow()`. `GameEngine` never calls `ScoringEngine` and does not re-validate.
+
+### Tasks
+
+- [x] `Score`: validation-result type wrapping a `Dart` (`isValid()` / `getDart()`)
+- [x] `ScoringEngine`: implement `validate(sector, ring)` mapping a raw device hit to a `Score`
+- [x] `ScoringEngine`: implement validation of impossible/out-of-range hits (see rule above)
+- [x] Decide how `ScoringEngine` and `GameEngine` interact (who calls whom) — see Decisions
+- [x] Add unit tests for scoring edge cases (bullseye, miss, treble 20, out-of-range sectors, non-canonical bull/miss sectors) in a new `tests/test_scoring.cpp` target
+
+### Implementation notes
+
+- `core/CMakeLists.txt` was missing `scoring/Score.cpp` from the original scaffold (Score used to be header-only) — added it, otherwise the link failed.
+- New `test_scoring` CTest target registered in `tests/CMakeLists.txt`, following the same plain-executable-no-framework style as `test_game`/`test_protocol`.
 
 ## Phase 3 — Core: Device Protocol (`core/protocol/`)
 
-- [ ] Define the wire format for messages from the physical dart-scoring device (bytes/JSON/other — depends on your hardware)
-- [ ] `DeviceMessage`: define concrete fields (message type, payload)
-- [ ] `DeviceCapabilities`: define concrete fields (what the device reports about itself on connect)
-- [ ] `DartomatProtocol`: implement encoding (app → device messages, if any)
-- [ ] `DartomatProtocol`: implement decoding (device → app messages, e.g. "dart hit sector X")
-- [ ] `DartomatProtocol`: implement error/malformed-message handling
-- [ ] Write real unit tests in `tests/test_protocol.cpp` covering encode/decode round-trips
+### Decisions (locked in 2026-09-03)
+
+- **Hardware status**: no real device/firmware exists yet — designed from scratch.
+- **Wire format**: simple, human-readable, line-based text (not binary/JSON) — easy to fake, log, and debug by hand; easy to change once real hardware exists. One line = one message, first token = command:
+  ```
+  HIT <sector> <RING>                                        device -> app
+  CAPABILITIES <id> <fw> <proto> <model> <battery%> <RING,RING,...>
+  HEARTBEAT                                                   either direction
+  ERROR <code> <message text>                                 device -> app
+  ```
+  `RING` is one of `MISS`/`SINGLE`/`DOUBLE`/`TREBLE`/`OUTER_BULL`/`INNER_BULL` (the wire-format token for `core::Ring`).
+- **Message types**: `Hit`, `Capabilities`, `Heartbeat`, `Error`. No separate "connection" message — the first `CAPABILITIES` message received after connecting doubles as the handshake, keeping this to one fewer type.
+- **Direction**: receive-only in practice for this phase — nothing sends app → device commands yet. `DartomatProtocol::encode()` is still fully implemented (not a stub) so the format round-trips and is properly testable, and so `DeviceManager` (Phase 4) has a real hook once an actual command is needed.
+- **DeviceCapabilities fields**: device id, firmware version, protocol version, board model, battery percent, and which `Ring` types the device can actually distinguish.
+- **Parse failure vs. device error**: `DartomatProtocol::decode()` returns `std::optional<DeviceMessage>` — `std::nullopt` for a line that can't be parsed at all (garbled/corrupted/unknown), matching `Score`'s optional-result pattern from Phase 2. A well-formed `ERROR` line from the device is a *successful* decode into a `DeviceMessage` of type `Error`.
+
+### Tasks
+
+- [x] Define the wire format for messages from the physical dart-scoring device — see above
+- [x] `DeviceMessage`: define concrete fields (message type, payload) — factory methods per type (`hit`/`capabilities`/`heartbeat`/`error`), only the fields matching `getType()` are meaningful
+- [x] `DeviceCapabilities`: define concrete fields (what the device reports about itself on connect)
+- [x] `DartomatProtocol`: implement encoding (app → device messages, if any)
+- [x] `DartomatProtocol`: implement decoding (device → app messages, e.g. "dart hit sector X")
+- [x] `DartomatProtocol`: implement error/malformed-message handling
+- [x] Write real unit tests in `tests/test_protocol.cpp` covering encode/decode round-trips
+
+### Implementation notes
+
+- **`DeviceMessage::hit()` carries raw `(sector, ring)`, not a `Dart`.** This matters: Phase 2 established that raw hits must pass through `ScoringEngine::validate()` before becoming a trustworthy `Dart`. If `DeviceMessage` built a `Dart` directly during protocol decoding, that validation gate would be bypassed for anything coming off the wire. So the pipeline stays: raw text → `DartomatProtocol::decode()` → `DeviceMessage` (raw sector/ring) → caller extracts them → `ScoringEngine::validate()` → `Dart` → `GameEngine::recordThrow()`.
+- **Known limitation of the text format**: `boardModel` and other string fields can't contain spaces (naive whitespace tokenizing), and an empty `supportedRings` list doesn't round-trip (the trailing token would be empty, which `operator>>` can't extract). Fine for a placeholder against no real hardware; revisit if/when a real device's needs don't fit.
+- `core/CMakeLists.txt` needed `protocol/DeviceMessage.cpp` added (it was header-only in the scaffold, like `Score.h` was before Phase 2).
 
 ## Phase 4 — Device (`device/`)
 
-- [ ] Decide transport: Qt Bluetooth (`qtconnectivity`) vs. something else — this introduces the first new dependency, add it deliberately when you get here
-- [ ] `BluetoothManager`: implement device discovery/scanning
-- [ ] `BluetoothManager`: implement connect/disconnect
-- [ ] `BluetoothManager`: implement sending/receiving raw bytes over the connection
-- [ ] `DeviceManager`: wire `BluetoothManager` + `DartomatProtocol` together (raw bytes ↔ typed `DeviceMessage`)
-- [ ] `DeviceManager`: expose connection state (disconnected/connecting/connected)
-- [ ] `DeviceManager`: expose incoming scoring events to callers
-- [ ] Handle reconnect-on-drop behavior
+### Decisions (locked in 2026-09-03)
+
+- **Transport**: BLE (`Qt6::Bluetooth`, `QLowEnergyController`), not Classic/RFCOMM — Qt Bluetooth doesn't support Classic on macOS/iOS at all, so Classic would be unusable on this dev machine.
+- **BLE UUID scheme**: Nordic UART Service (NUS) UUIDs — a de-facto standard for "BLE acting like a serial port" that many off-the-shelf BLE-UART bridge modules already implement, so compatible real hardware could work with zero protocol changes.
+- **Device discovery**: filter scan results by the advertised NUS service UUID, not device name.
+- **Reconnect-on-drop**: automatic — on an unexpected disconnect, `DeviceManager` retries against the same device on a fixed interval until it succeeds or the caller explicitly calls `disconnectFromDevice()`.
+- **First new dependency added deliberately**: `find_package(Qt6 REQUIRED COMPONENTS Bluetooth)`, added only to `device/CMakeLists.txt` (and to `app/CMakeLists.txt` too, but only because Qt's `qt_add_executable` finalize step needs every transitively-linked Qt module declared somewhere it can see, not because `app/` uses Bluetooth APIs directly).
+
+### Tasks
+
+- [x] Decide transport: Qt Bluetooth (`qtconnectivity`) vs. something else
+- [x] `BluetoothManager`: implement device discovery/scanning
+- [x] `BluetoothManager`: implement connect/disconnect
+- [x] `BluetoothManager`: implement sending/receiving raw bytes over the connection
+- [x] `DeviceManager`: wire `BluetoothManager` + `DartomatProtocol` together (raw bytes ↔ typed `DeviceMessage`)
+- [x] `DeviceManager`: expose connection state (disconnected/connecting/connected)
+- [x] `DeviceManager`: expose incoming scoring events to callers
+- [x] Handle reconnect-on-drop behavior
+
+### Implementation notes
+
+- **`device/` now depends on Qt** (`Qt6::Core`, `Qt6::Bluetooth`), as planned — `core/` stays completely Qt-free. `BluetoothManager` and `DeviceManager` are `QObject`s using Qt signals, since Qt Bluetooth's own API is inherently async/signal-based and this is exactly the shape `app/controllers/DeviceController` (Phase 6) will want to connect to directly.
+- **`BluetoothManager`'s contract**: it's a "dumb" raw-bytes transport — it knows nothing about the Dartomat wire protocol. Any error it can't recover from also results in a `disconnected()` emission, so `DeviceManager` only has one path to react to ("not usable right now"), not a separate error-vs-disconnect matrix.
+- **`DeviceManager::hit` events carry raw `(sector, ring)`**, matching the Phase 3 decision — callers are expected to run them through `core::ScoringEngine::validate()` before treating them as a trustworthy `core::Dart`. `DeviceManager` deliberately does *not* call `ScoringEngine` itself, keeping the one-way pipeline from Phase 2/3 intact.
+- **Heartbeat messages are decoded but produce no signal** — they're pure keep-alive with no payload, and there's no liveness-timeout feature (only link-drop triggers reconnect). `Error` messages from the device *do* get a `deviceErrorReceived(code, message)` signal, since dropping already-decoded error info silently would be a real feature gap, not just scope discipline.
+- **Only 3 connection states** (`Disconnected`/`Connecting`/`Connected`), matching the task list exactly — an automatic reconnect attempt is just another `Connecting` transition, no separate `Reconnecting` state.
+- **macOS-specific fix required for BLE to work at all**: added `app/Info.plist.in` with `NSBluetoothAlwaysUsageDescription` set, wired via `MACOSX_BUNDLE_INFO_PLIST`. Without this key, macOS terminates the app the instant it touches any Bluetooth API — not a hypothetical, it's how Apple's privacy protections work. This pulled in a few standard bundle identifier/version `MACOSX_BUNDLE_*` variables as a side effect of having a custom Info.plist at all; kept minimal.
+- **No unit tests added for this phase** (unlike Phases 1–3) — the task list itself doesn't ask for one, and `BluetoothManager`/`DeviceManager`'s real logic is inherently tied to Qt Bluetooth's async signal-driven API and actual hardware, neither of which is mockable here without pulling in a mocking framework. `DeviceManager`'s line-buffering (`onDataReceived`/`handleLine`) is the one piece that's logically pure and testable in isolation — worth revisiting once there's a concrete need (e.g. a bug in it, or real hardware to test end-to-end against).
 
 ## Phase 5 — Storage (`storage/`)
 

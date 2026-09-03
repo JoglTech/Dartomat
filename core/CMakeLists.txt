@@ -8,9 +8,11 @@ add_library(DartomatCore STATIC
     game/GameState.h
     scoring/ScoringEngine.cpp
     scoring/ScoringEngine.h
+    scoring/Score.cpp
     scoring/Score.h
     protocol/DartomatProtocol.cpp
     protocol/DartomatProtocol.h
+    protocol/DeviceMessage.cpp
     protocol/DeviceMessage.h
     protocol/DeviceCapabilities.h
 )

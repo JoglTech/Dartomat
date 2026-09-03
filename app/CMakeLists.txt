@@ -1,4 +1,4 @@
-find_package(Qt6 REQUIRED COMPONENTS Core Quick QuickControls2)
+find_package(Qt6 REQUIRED COMPONENTS Core Quick QuickControls2 Bluetooth)
 
 qt_standard_project_setup(REQUIRES 6.5)
 
@@ -16,9 +16,19 @@ qt_add_executable(Dartomat
     controllers/SettingsController.h
 )
 
+# Used by app/Info.plist.in (CMake substitutes these as ${VAR} when
+# processing MACOSX_BUNDLE_INFO_PLIST below). NSBluetoothAlwaysUsageDescription
+# in that file is required for BluetoothManager to work on macOS/iOS at all --
+# see the comment there.
+set(MACOSX_BUNDLE_BUNDLE_NAME "Dartomat")
+set(MACOSX_BUNDLE_GUI_IDENTIFIER "org.dartomat.app")
+set(MACOSX_BUNDLE_BUNDLE_VERSION "0.1.0")
+set(MACOSX_BUNDLE_SHORT_VERSION_STRING "0.1.0")
+
 set_target_properties(Dartomat PROPERTIES
     WIN32_EXECUTABLE TRUE
     MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in
 )
 
 target_include_directories(Dartomat PRIVATE
