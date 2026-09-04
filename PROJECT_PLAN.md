@@ -142,13 +142,33 @@ depends on all three.
 
 ## Phase 5 — Storage (`storage/`)
 
-- [ ] Decide persistence approach (SQLite via Qt SQL module, flat file, etc.) — another deliberate new dependency
-- [ ] `Database`: implement open/close and schema creation (players, games, throws/legs tables)
-- [ ] `Database`: implement CRUD for players
-- [ ] `Database`: implement saving a completed game (players, final scores, throw history)
-- [ ] `Database`: implement querying game history
-- [ ] `Database`: implement basic statistics queries (average per turn, checkout %, etc.)
-- [ ] Decide migration strategy for future schema changes (even if just "bump version, wipe" for now)
+### Decisions (locked in 2026-09-04)
+
+- **Persistence approach**: SQLite via the Qt SQL module (`Qt6::Sql`, `QSQLITE` driver — confirmed available in this environment). Second deliberate new dependency after Bluetooth in Phase 4.
+- **API style**: `Database`'s public API uses plain `std::`/Core types (`std::string`, `std::vector`, `std::optional`), *not* Qt types — even though it uses `QSqlDatabase`/`QSqlQuery` internally. Controllers convert to Qt types themselves at the boundary (Phase 6).
+- **Player records**: a stored player is just `{ id, name }` (`StoredPlayer`) — a stable identity distinct from `core::Player`, whose id is only an in-game turn-order index reset every match.
+- **Statistics scope**: 3-dart average and checkout percentage per player, computed from the full stored throw history (not pre-aggregated) — re-derives each throw's points via `core::Dart::getPoints()` rather than duplicating scoring math.
+- **Migration strategy**: a single `schema_info(version)` table; on `open()`, a version mismatch destructively drops and recreates every table. Simplest option the plan explicitly allowed — acceptable since there's no real user data to protect yet.
+- **Checkout-attempt/success flags are supplied by the caller, not inferred by Storage.** Whether a given throw was a genuine shot at finishing the leg is domain knowledge only `GameEngine`'s live rules have (remaining score, checkout rule in effect); `Database` just stores whatever `RecordedThrow::isCheckoutAttempt`/`isSuccessfulCheckout` it's given.
+
+### Tasks
+
+- [x] Decide persistence approach (SQLite via Qt SQL module, flat file, etc.)
+- [x] `Database`: implement open/close and schema creation (players, games, throws/legs tables)
+- [x] `Database`: implement CRUD for players
+- [x] `Database`: implement saving a completed game (players, final scores, throw history)
+- [x] `Database`: implement querying game history
+- [x] `Database`: implement basic statistics queries (3-dart average, checkout %)
+- [x] Decide migration strategy for future schema changes
+
+### Implementation notes
+
+- **Schema**: `schema_info`, `players`, `games`, `game_players` (join table: game ↔ player, turn order, sets won), `throws` (every dart of the match, `throw_order` column preserving exact chronological order since SQLite doesn't guarantee row order otherwise).
+- **`GameResult` is dual-purpose**: the input shape for `saveCompletedGame()` and the output shape for `getGameDetails()` (with `id`/`playedAt` populated only on the output side). `GameSummary` is the separate lightweight shape for `getGameHistory()` — resolved player names instead of ids, no throw history — since a history list shouldn't have to load every game's full throw-by-throw data just to render a list.
+- **`Database` deliberately doesn't touch `GameEngine`.** It has no way to pull "the full match history" itself, since `GameEngine`/`Player` only retain the *current leg's* throws (cleared each leg via `resetForNewLeg()`, Phase 1). Accumulating a whole match's throws into a `GameResult` before calling `saveCompletedGame()` is Phase 6's job (`GameController`, listening to each throw as it happens) — flagging this now so it isn't a surprise when Phase 6 needs to solve it.
+- **`removePlayer()` doesn't cascade or restrict**: SQLite doesn't enforce foreign keys unless explicitly turned on, and this doesn't. Deleting a player who has game history leaves their old games/throws pointing at a now-missing player id. Fine for now (noted in code); revisit if it becomes a real problem.
+- **Each `Database` instance gets its own unique Qt SQL connection name** (an incrementing counter) — `QSqlDatabase::addDatabase()` uses a global named-connection registry, so multiple instances (e.g. in tests) would otherwise collide.
+- **New `tests/test_storage.cpp`** (unlike Phase 4, this phase's logic isn't hardware-dependent, so it's fully testable): open/close, player CRUD, save→retrieve round-trip, statistics correctness (including the "no data yet" zero case, not NaN), and — importantly — data actually surviving a close+reopen of the same file, which also verifies the QSQLite plugin loads correctly in this environment. Needs a `QCoreApplication` instance for Qt's plugin loading to work correctly, even though it's a plain non-GUI console test.
 
 ## Phase 6 — App Controllers (`app/controllers/`)
 

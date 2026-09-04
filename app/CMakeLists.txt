@@ -1,4 +1,4 @@
-find_package(Qt6 REQUIRED COMPONENTS Core Quick QuickControls2 Bluetooth)
+find_package(Qt6 REQUIRED COMPONENTS Core Quick QuickControls2 Bluetooth Sql)
 
 qt_standard_project_setup(REQUIRES 6.5)
 
