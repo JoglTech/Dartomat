@@ -1,5 +1,17 @@
+#include <QDebug>
+#include <QDir>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QStandardPaths>
+
+#include "app/controllers/DeviceController.h"
+#include "app/controllers/GameController.h"
+#include "app/controllers/PlayerController.h"
+#include "app/controllers/SettingsController.h"
+#include "app/controllers/StatisticsController.h"
+#include "storage/Database.h"
+
+using namespace dartomat;
 
 int main(int argc, char *argv[])
 {
@@ -7,12 +19,50 @@ int main(int argc, char *argv[])
     app.setApplicationName("Dartomat");
     app.setOrganizationName("Dartomat");
 
+    // Database lives in the platform's per-user app data folder
+    // (macOS: ~/Library/Application Support/Dartomat/Dartomat).
+    const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(dataDir);
+    storage::Database database;
+    if (!database.open(QDir(dataDir).filePath("dartomat.sqlite").toStdString())) {
+        // Keep running: playing still works, only players/history/stats
+        // are unavailable. Controllers handle a closed database gracefully.
+        qWarning() << "Could not open the database in" << dataDir;
+    }
+
+    // Controllers are owned here (stack, outliving the QML engine below)
+    // and handed to QML as singletons via their static create().
+    app::SettingsController settingsController;
+    app::PlayerController playerController(&database);
+    app::StatisticsController statisticsController(&database);
+    app::GameController gameController(&database);
+    app::DeviceController deviceController(&settingsController);
+
+    app::SettingsController::setInstance(&settingsController);
+    app::PlayerController::setInstance(&playerController);
+    app::StatisticsController::setInstance(&statisticsController);
+    app::GameController::setInstance(&gameController);
+    app::DeviceController::setInstance(&deviceController);
+
+    // Board hits go straight into the game -- no QML involvement.
+    QObject::connect(&deviceController, &app::DeviceController::hitReceived,
+                     &gameController, &app::GameController::recordHit);
+
+    QObject::connect(&gameController, &app::GameController::gameStarted,
+                     &settingsController, &app::SettingsController::setLastPlayerIds);
+    QObject::connect(&gameController, &app::GameController::matchSaved,
+                     &statisticsController, &app::StatisticsController::notifyDataChanged);
+    QObject::connect(&playerController, &app::PlayerController::playersChanged,
+                     &statisticsController, &app::StatisticsController::notifyDataChanged);
+
     QQmlApplicationEngine engine;
     engine.loadFromModule("Dartomat", "Main");
 
     if (engine.rootObjects().isEmpty()) {
         return -1;
     }
+
+    deviceController.startAutoConnect();
 
     return app.exec();
 }

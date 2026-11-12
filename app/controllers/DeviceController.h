@@ -1,19 +1,130 @@
 #ifndef DARTOMAT_APP_CONTROLLERS_DEVICECONTROLLER_H
 #define DARTOMAT_APP_CONTROLLERS_DEVICECONTROLLER_H
 
+#include <QBluetoothDeviceInfo>
+#include <QList>
 #include <QObject>
+#include <QString>
+#include <QVariantList>
+#include <QtQmlIntegration/qqmlintegration.h>
+
+#include "device/DeviceManager.h"
+
+class QQmlEngine;
+class QJSEngine;
 
 namespace dartomat::app {
 
-// Placeholder bridging QML to device/. Behavior will be added once device
-// logic is implemented.
+class SettingsController;
+
+// Bridges QML to device/DeviceManager: scanning, connecting, connection
+// state and device info. Incoming hits are re-emitted as hitReceived()
+// with plain ints; main.cpp connects that straight to
+// GameController::recordHit(), so QML never has to forward hits itself.
+//
+// Auto-connect: if enabled in SettingsController, a scan is started on
+// launch and the board last connected to is reconnected as soon as the
+// scan finds it.
+//
+// Exposed to QML as the `DeviceController` singleton.
 class DeviceController : public QObject
 {
     Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+    Q_PROPERTY(ConnectionState connectionState READ getConnectionState NOTIFY connectionStateChanged)
+    Q_PROPERTY(bool scanning READ isScanning NOTIFY scanningChanged)
+
+    // Found devices, each a map { id, name }. Pass the index into
+    // connectToDevice().
+    Q_PROPERTY(QVariantList devices READ getDevices NOTIFY devicesChanged)
+
+    // Info about the connected device; empty / -1 until it has sent its
+    // CAPABILITIES handshake.
+    Q_PROPERTY(QString deviceName READ getDeviceName NOTIFY deviceInfoChanged)
+    Q_PROPERTY(QString boardModel READ getBoardModel NOTIFY deviceInfoChanged)
+    Q_PROPERTY(QString firmwareVersion READ getFirmwareVersion NOTIFY deviceInfoChanged)
+    Q_PROPERTY(int batteryPercent READ getBatteryPercent NOTIFY deviceInfoChanged)
+
+    Q_PROPERTY(QString lastError READ getLastError NOTIFY lastErrorChanged)
 
 public:
-    explicit DeviceController(QObject *parent = nullptr);
+    // Mirrors device::DeviceConnectionState for QML.
+    enum class ConnectionState
+    {
+        Disconnected = static_cast<int>(device::DeviceConnectionState::Disconnected),
+        Connecting = static_cast<int>(device::DeviceConnectionState::Connecting),
+        Connected = static_cast<int>(device::DeviceConnectionState::Connected)
+    };
+    Q_ENUM(ConnectionState)
+
+    DeviceController(SettingsController *settings, QObject *parent = nullptr);
     ~DeviceController() override;
+
+    static void setInstance(DeviceController *instance);
+    static DeviceController *create(QQmlEngine *qmlEngine, QJSEngine *jsEngine);
+
+    ConnectionState getConnectionState() const;
+    bool isScanning() const;
+    QVariantList getDevices() const;
+    QString getDeviceName() const;
+    QString getBoardModel() const;
+    QString getFirmwareVersion() const;
+    int getBatteryPercent() const;
+    QString getLastError() const;
+
+    // Call once after construction (main.cpp does): starts a scan if
+    // auto-connect is on and a previous device is remembered.
+    void startAutoConnect();
+
+    Q_INVOKABLE void startScan();
+    Q_INVOKABLE void stopScan();
+    Q_INVOKABLE void connectToDevice(int deviceIndex);
+    Q_INVOKABLE void disconnectFromDevice();
+
+signals:
+    void connectionStateChanged();
+    void scanningChanged();
+    void devicesChanged();
+    void deviceInfoChanged();
+    void lastErrorChanged();
+
+    // Raw, not-yet-validated hit from the board. `ring` is a
+    // core::Ring value (GameController::Ring in QML).
+    void hitReceived(int sector, int ring);
+
+    void deviceErrorReceived(int code, const QString &message);
+
+private slots:
+    void onDeviceFound(const QBluetoothDeviceInfo &device);
+    void onScanFinished();
+    void onConnectionStateChanged(dartomat::device::DeviceConnectionState state);
+    void onHitReceived(int sector, dartomat::core::Ring ring);
+    void onCapabilitiesReceived(const dartomat::core::DeviceCapabilities &capabilities);
+    void onDeviceErrorReceived(int code, const QString &message);
+
+private:
+    static QString deviceIdOf(const QBluetoothDeviceInfo &device);
+    void setScanning(bool scanning);
+    void setLastError(const QString &error);
+    void connectTo(const QBluetoothDeviceInfo &device);
+
+    device::DeviceManager mDeviceManager;
+    SettingsController *mSettings;
+
+    bool mScanning;
+    bool mAutoConnectPending;
+    QList<QBluetoothDeviceInfo> mDevices;
+
+    QBluetoothDeviceInfo mConnectingDevice;
+    QString mDeviceName;
+    QString mBoardModel;
+    QString mFirmwareVersion;
+    int mBatteryPercent;
+    QString mLastError;
+
+    static DeviceController *sInstance;
 };
 
 } // namespace dartomat::app

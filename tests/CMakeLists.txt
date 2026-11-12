@@ -15,3 +15,16 @@ add_test(NAME test_scoring COMMAND test_scoring)
 add_executable(test_storage test_storage.cpp)
 target_link_libraries(test_storage PRIVATE DartomatStorage Qt6::Core)
 add_test(NAME test_storage COMMAND test_storage)
+
+# GameController is compiled straight into this test (the app itself is an
+# executable, not a library). Qml is needed for QJSEngine/QQmlEngine used
+# by its QML singleton factory, not for running any QML.
+find_package(Qt6 REQUIRED COMPONENTS Qml)
+add_executable(test_game_controller
+    test_game_controller.cpp
+    ${CMAKE_SOURCE_DIR}/app/controllers/GameController.cpp
+    ${CMAKE_SOURCE_DIR}/app/controllers/GameController.h
+)
+set_target_properties(test_game_controller PROPERTIES AUTOMOC ON)
+target_link_libraries(test_game_controller PRIVATE DartomatStorage Qt6::Core Qt6::Qml)
+add_test(NAME test_game_controller COMMAND test_game_controller)

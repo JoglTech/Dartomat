@@ -1,12 +1,200 @@
 #include "app/controllers/SettingsController.h"
 
+#include <QJSEngine>
+#include <QQmlEngine>
+
+#include "core/game/GameState.h"
+
 namespace dartomat::app {
+
+namespace {
+
+const QString kStartingScore = QStringLiteral("game/defaultStartingScore");
+const QString kCheckoutRule = QStringLiteral("game/defaultCheckoutRule");
+const QString kLegsToWinSet = QStringLiteral("game/defaultLegsToWinSet");
+const QString kSetsToWinMatch = QStringLiteral("game/defaultSetsToWinMatch");
+const QString kLastPlayerIds = QStringLiteral("game/lastPlayerIds");
+const QString kAutoConnect = QStringLiteral("device/autoConnect");
+const QString kLastDeviceId = QStringLiteral("device/lastDeviceId");
+const QString kTheme = QStringLiteral("ui/theme");
+
+constexpr int kDefaultStartingScore = 501;
+constexpr int kDefaultCheckoutRule = static_cast<int>(core::CheckoutRule::DoubleOut);
+constexpr int kDefaultLegsToWinSet = 3;
+constexpr int kDefaultSetsToWinMatch = 1;
+constexpr bool kDefaultAutoConnect = true;
+constexpr int kDefaultTheme = 0; // Theme::System
+
+bool isValidCheckoutRule(int rule)
+{
+    return rule == static_cast<int>(core::CheckoutRule::StraightOut)
+        || rule == static_cast<int>(core::CheckoutRule::DoubleOut)
+        || rule == static_cast<int>(core::CheckoutRule::MasterOut);
+}
+
+} // namespace
+
+SettingsController *SettingsController::sInstance = nullptr;
 
 SettingsController::SettingsController(QObject *parent)
     : QObject(parent)
+    , mSettings()
 {
 }
 
-SettingsController::~SettingsController() = default;
+SettingsController::SettingsController(const QString &iniFilePath, QObject *parent)
+    : QObject(parent)
+    , mSettings(iniFilePath, QSettings::IniFormat)
+{
+}
+
+SettingsController::~SettingsController()
+{
+    if (sInstance == this) {
+        sInstance = nullptr;
+    }
+}
+
+void SettingsController::setInstance(SettingsController *instance)
+{
+    sInstance = instance;
+}
+
+SettingsController *SettingsController::create(QQmlEngine *, QJSEngine *)
+{
+    Q_ASSERT_X(sInstance, "SettingsController::create", "setInstance() must be called before QML loads");
+    QJSEngine::setObjectOwnership(sInstance, QJSEngine::CppOwnership);
+    return sInstance;
+}
+
+int SettingsController::getDefaultStartingScore() const
+{
+    return mSettings.value(kStartingScore, kDefaultStartingScore).toInt();
+}
+
+void SettingsController::setDefaultStartingScore(int score)
+{
+    // 2 is the lowest score any checkout rule can still finish.
+    if (score < 2 || score == getDefaultStartingScore()) {
+        return;
+    }
+    mSettings.setValue(kStartingScore, score);
+    emit defaultStartingScoreChanged();
+}
+
+int SettingsController::getDefaultCheckoutRule() const
+{
+    const int rule = mSettings.value(kCheckoutRule, kDefaultCheckoutRule).toInt();
+    return isValidCheckoutRule(rule) ? rule : kDefaultCheckoutRule;
+}
+
+void SettingsController::setDefaultCheckoutRule(int rule)
+{
+    if (!isValidCheckoutRule(rule) || rule == getDefaultCheckoutRule()) {
+        return;
+    }
+    mSettings.setValue(kCheckoutRule, rule);
+    emit defaultCheckoutRuleChanged();
+}
+
+int SettingsController::getDefaultLegsToWinSet() const
+{
+    return mSettings.value(kLegsToWinSet, kDefaultLegsToWinSet).toInt();
+}
+
+void SettingsController::setDefaultLegsToWinSet(int legs)
+{
+    if (legs < 1 || legs == getDefaultLegsToWinSet()) {
+        return;
+    }
+    mSettings.setValue(kLegsToWinSet, legs);
+    emit defaultLegsToWinSetChanged();
+}
+
+int SettingsController::getDefaultSetsToWinMatch() const
+{
+    return mSettings.value(kSetsToWinMatch, kDefaultSetsToWinMatch).toInt();
+}
+
+void SettingsController::setDefaultSetsToWinMatch(int sets)
+{
+    if (sets < 1 || sets == getDefaultSetsToWinMatch()) {
+        return;
+    }
+    mSettings.setValue(kSetsToWinMatch, sets);
+    emit defaultSetsToWinMatchChanged();
+}
+
+QVariantList SettingsController::getLastPlayerIds() const
+{
+    return mSettings.value(kLastPlayerIds).toList();
+}
+
+void SettingsController::setLastPlayerIds(const QVariantList &ids)
+{
+    if (ids == getLastPlayerIds()) {
+        return;
+    }
+    mSettings.setValue(kLastPlayerIds, ids);
+    emit lastPlayerIdsChanged();
+}
+
+bool SettingsController::getAutoConnectDevice() const
+{
+    return mSettings.value(kAutoConnect, kDefaultAutoConnect).toBool();
+}
+
+void SettingsController::setAutoConnectDevice(bool enabled)
+{
+    if (enabled == getAutoConnectDevice()) {
+        return;
+    }
+    mSettings.setValue(kAutoConnect, enabled);
+    emit autoConnectDeviceChanged();
+}
+
+QString SettingsController::getLastDeviceId() const
+{
+    return mSettings.value(kLastDeviceId).toString();
+}
+
+void SettingsController::setLastDeviceId(const QString &deviceId)
+{
+    if (deviceId == getLastDeviceId()) {
+        return;
+    }
+    mSettings.setValue(kLastDeviceId, deviceId);
+    emit lastDeviceIdChanged();
+}
+
+SettingsController::Theme SettingsController::getTheme() const
+{
+    const int theme = mSettings.value(kTheme, kDefaultTheme).toInt();
+    if (theme < static_cast<int>(Theme::System) || theme > static_cast<int>(Theme::Dark)) {
+        return Theme::System;
+    }
+    return static_cast<Theme>(theme);
+}
+
+void SettingsController::setTheme(Theme theme)
+{
+    if (theme == getTheme()) {
+        return;
+    }
+    mSettings.setValue(kTheme, static_cast<int>(theme));
+    emit themeChanged();
+}
+
+void SettingsController::resetToDefaults()
+{
+    // Remembered state (last players, last device) is not a "setting" the
+    // user chose, so a reset leaves it alone.
+    setDefaultStartingScore(kDefaultStartingScore);
+    setDefaultCheckoutRule(kDefaultCheckoutRule);
+    setDefaultLegsToWinSet(kDefaultLegsToWinSet);
+    setDefaultSetsToWinMatch(kDefaultSetsToWinMatch);
+    setAutoConnectDevice(kDefaultAutoConnect);
+    setTheme(static_cast<Theme>(kDefaultTheme));
+}
 
 } // namespace dartomat::app

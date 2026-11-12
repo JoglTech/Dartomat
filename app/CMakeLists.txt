@@ -14,6 +14,8 @@ qt_add_executable(Dartomat
     controllers/StatisticsController.h
     controllers/SettingsController.cpp
     controllers/SettingsController.h
+    controllers/PlayerController.cpp
+    controllers/PlayerController.h
 )
 
 # Used by app/Info.plist.in (CMake substitutes these as ${VAR} when
@@ -33,6 +35,10 @@ set_target_properties(Dartomat PROPERTIES
 
 target_include_directories(Dartomat PRIVATE
     ${CMAKE_SOURCE_DIR}
+    # The generated QML type registration code includes QML_ELEMENT
+    # headers by bare file name (<GameController.h>), so their directory
+    # must be on the include path too.
+    ${CMAKE_CURRENT_SOURCE_DIR}/controllers
 )
 
 target_link_libraries(Dartomat PRIVATE

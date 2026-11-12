@@ -2,8 +2,8 @@
 
 Status tracker for implementing the app on top of the scaffold from
 `Dartomat_App_Architecture.md`. Scaffold (CMake structure, empty
-placeholder classes, minimal QML shell) is done. Everything below is
-**not implemented yet** — check items off as you go.
+placeholder classes, minimal QML shell) is done. Check items off as you
+go — unchecked items are not implemented yet.
 
 Order follows the dependency graph: Core has no dependencies, so it comes
 first. Device and Storage only depend on Core, so they can be done in
@@ -172,16 +172,39 @@ depends on all three.
 
 ## Phase 6 — App Controllers (`app/controllers/`)
 
-- [ ] `GameController`: own a `GameEngine`, expose current state to QML (Q_PROPERTY for score, current player, turn)
-- [ ] `GameController`: expose slots/invokables QML can call (start game, undo throw, next player)
-- [ ] `GameController`: expose signals QML can react to (score changed, game won, bust)
-- [ ] `DeviceController`: own a `DeviceManager`, expose connection state as Q_PROPERTY
-- [ ] `DeviceController`: expose signal for incoming scoring events, forward into `GameController`
-- [ ] `DeviceController`: expose invokable to start/stop scanning and connect to a device
-- [ ] `StatisticsController`: own/access `Database`, expose queryable stats to QML
-- [ ] `SettingsController`: define what settings exist (player defaults, device auto-connect, theme, etc.)
-- [ ] `SettingsController`: implement load/save (`QSettings` or via `Database`)
-- [ ] Register controllers with the QML engine (context properties or `QML_ELEMENT`)
+### Decisions (locked in 2026-11-12)
+
+- **QML exposure**: every controller is a `QML_ELEMENT` + `QML_SINGLETON` in the `Dartomat` module. Instances are created in `main.cpp` (they need constructor arguments like the shared `Database`) and handed to the engine via a static `create()` factory + `setInstance()`, with C++ ownership.
+- **Settings storage**: `QSettings` (platform-native, a plist on macOS) — the database stays purely players/games/stats. Setters write through immediately, there is no separate save step.
+- **Hit flow**: wired in C++ — `main.cpp` connects `DeviceController::hitReceived` to `GameController::recordHit`. `GameController` runs `ScoringEngine::validate()` and is the single entry point for hits, whether from the board or entered by hand later. QML never forwards hits.
+- **Saving a match**: not automatic on checkout. A match-winning checkout puts the controller in `awaitingConfirmation`. The finishing throw can still be undone in that state (e.g. the board mis-detected the checkout dart). `confirmMatchResult()` saves the match and then locks it, so undo is disabled from then on.
+
+### Tasks
+
+- [x] `GameController`: own a `GameEngine`, expose current state to QML (Q_PROPERTY for score, current player, turn)
+- [x] `GameController`: expose slots/invokables QML can call (start game, undo throw, next player)
+- [x] `GameController`: expose signals QML can react to (score changed, game won, bust)
+- [x] `DeviceController`: own a `DeviceManager`, expose connection state as Q_PROPERTY
+- [x] `DeviceController`: expose signal for incoming scoring events, forward into `GameController`
+- [x] `DeviceController`: expose invokable to start/stop scanning and connect to a device
+- [x] `StatisticsController`: own/access `Database`, expose queryable stats to QML
+- [x] `SettingsController`: define what settings exist (player defaults, device auto-connect, theme, etc.)
+- [x] `SettingsController`: implement load/save (`QSettings` or via `Database`)
+- [x] Register controllers with the QML engine (context properties or `QML_ELEMENT`)
+
+### Implementation notes
+
+- **Phase 1 bug fixed**: a bust only reverted the *busting dart*, not the whole turn (e.g. 40 left, S20 then S19 → bust left the player on 21 instead of 40). This went unnoticed because every existing bust test busted on the first dart of the turn. `GameEngine` now tracks the score at the start of the turn (also restored by undo); new tests in `test_game.cpp` cover mid-turn busts.
+- **Small `GameEngine` API additions** the controller needed: `recordThrow()` now returns a `ThrowOutcome` (`Ignored`/`Scored`/`Bust`/`Checkout`) so busts can be signalled without re-deriving the rules, `canUndo()`, and a static `canFinishWithOneDart(score, rule)`.
+- **Checkout-attempt flag** (for the Phase 5 stats): a throw counts as an attempt when the remaining score *before* it could be finished with one dart under the active rule (e.g. even ≤ 40 or 50 under double-out). The board can't report what the player was aiming at, so this is the best available approximation.
+- **Match log**: `GameController` keeps every `RecordedThrow` of the match, because `GameEngine` forgets throws at each leg reset. On undo it pops the last entry. That stays in sync because the engine's undo stack never crosses a leg.
+- **`nextPlayer()`** is "end turn early": it records the remaining darts of the turn as misses (e.g. a bounce-out the board never saw), so undo and stats keep working unchanged.
+- **New `PlayerController`** (not in the original task list): the players page needs add/rename/remove/list of stored players, which fits none of the four planned controllers. Names are trimmed, and empty or duplicate names (ignoring case) are rejected.
+- **`StatisticsController.dataChanged`** fires after a saved match or a roster change, so QML bindings can re-query.
+- **Auto-connect**: if enabled and a device is remembered, `DeviceController` scans on launch and connects as soon as that device shows up. The device id is the BLE UUID on macOS, which never exposes MAC addresses.
+- **Database file**: `QStandardPaths::AppDataLocation/dartomat.sqlite`. If it fails to open, the app still starts and the controllers degrade gracefully.
+- `app/CMakeLists.txt` puts `app/controllers/` on the include path, because the generated QML type registration code includes the controller headers by bare file name.
+- **New `tests/test_game_controller.cpp`**: start validation, invalid/ignored hits, bust/`nextPlayer`, the full confirm-then-save flow including undoing a mis-detected checkout, multi-leg logs and abandon. GameController is compiled directly into the test, since the app is an executable, not a library.
 
 ## Phase 7 — QML UI (`app/qml/`)
 
@@ -199,7 +222,7 @@ depends on all three.
 
 ## Phase 8 — Testing & Polish
 
-- [ ] Expand `tests/` beyond `test_game`/`test_protocol` if new testable units emerge (e.g. a `test_scoring`)
+- [ ] Expand `tests/` further if new testable units emerge (`test_scoring` and `test_storage` already exist, from Phases 2 and 5)
 - [ ] Manual end-to-end test: fake/mock device input → full game playthrough → stats saved
 - [ ] Error handling pass: device disconnects mid-game, invalid throws, empty player list, etc.
 - [ ] App icon, window title/metadata cleanup
