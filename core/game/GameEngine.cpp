@@ -10,6 +10,7 @@ GameEngine::GameEngine()
     : mState(GameState::NotStarted)
     , mCurrentPlayerIndex(0)
     , mDartsInCurrentTurn(0)
+    , mTurnStartScore(0)
     , mCurrentSetNumber(0)
     , mCurrentLegNumberInSet(0)
     , mLegStarterIndex(0)
@@ -44,14 +45,15 @@ void GameEngine::startGame(const std::vector<std::string> &playerNames, const Ga
         player.setScore(mConfig.startingScore);
         player.resetForNewLeg();
     }
+    mTurnStartScore = mConfig.startingScore;
 
     mState = GameState::InProgress;
 }
 
-void GameEngine::recordThrow(const Dart &dart)
+ThrowOutcome GameEngine::recordThrow(const Dart &dart)
 {
     if (mState != GameState::InProgress) {
-        return;
+        return ThrowOutcome::Ignored;
     }
 
     const int playerIndex = mCurrentPlayerIndex;
@@ -61,6 +63,7 @@ void GameEngine::recordThrow(const Dart &dart)
     Snapshot snapshot;
     snapshot.playerIndex = playerIndex;
     snapshot.playerScoreBefore = scoreBefore;
+    snapshot.turnStartScoreBefore = mTurnStartScore;
     snapshot.currentPlayerIndexBefore = mCurrentPlayerIndex;
     snapshot.dartsInCurrentTurnBefore = mDartsInCurrentTurn;
     snapshot.stateBefore = mState;
@@ -104,13 +107,15 @@ void GameEngine::recordThrow(const Dart &dart)
         } else {
             mState = GameState::LegFinished;
         }
-        return;
+        return ThrowOutcome::Checkout;
     }
 
     if (bust) {
-        player.setScore(scoreBefore);
+        // The whole turn is void, not just this dart: earlier darts of the
+        // same turn don't count either.
+        player.setScore(mTurnStartScore);
         advanceTurn();
-        return;
+        return ThrowOutcome::Bust;
     }
 
     player.setScore(remaining);
@@ -118,6 +123,7 @@ void GameEngine::recordThrow(const Dart &dart)
     if (mDartsInCurrentTurn >= 3) {
         advanceTurn();
     }
+    return ThrowOutcome::Scored;
 }
 
 void GameEngine::undoLastThrow()
@@ -132,6 +138,7 @@ void GameEngine::undoLastThrow()
     Player &player = mPlayers[snapshot.playerIndex];
     player.undoLastThrow();
     player.setScore(snapshot.playerScoreBefore);
+    mTurnStartScore = snapshot.turnStartScoreBefore;
 
     mCurrentPlayerIndex = snapshot.currentPlayerIndexBefore;
     mDartsInCurrentTurn = snapshot.dartsInCurrentTurnBefore;
@@ -164,12 +171,38 @@ void GameEngine::startNextLeg()
     mLegStarterIndex = (mLegStarterIndex + 1) % static_cast<int>(mPlayers.size());
     mCurrentPlayerIndex = mLegStarterIndex;
     mDartsInCurrentTurn = 0;
+    mTurnStartScore = mConfig.startingScore;
 
     // The undo stack cannot cross a leg reset (player histories/scores are
     // reset outside of recordThrow's per-throw snapshots), so start clean.
     mUndoStack.clear();
 
     mState = GameState::InProgress;
+}
+
+bool GameEngine::canUndo() const
+{
+    return !mUndoStack.empty();
+}
+
+bool GameEngine::canFinishWithOneDart(int score, CheckoutRule rule)
+{
+    if (score == 50) {
+        return true; // inner bull counts as a double, so valid under every rule
+    }
+
+    const bool isDoubleValue = score >= 2 && score <= 40 && score % 2 == 0;
+    const bool isTrebleValue = score >= 3 && score <= 60 && score % 3 == 0;
+
+    switch (rule) {
+    case CheckoutRule::StraightOut:
+        return (score >= 1 && score <= 20) || score == 25 || isDoubleValue || isTrebleValue;
+    case CheckoutRule::DoubleOut:
+        return isDoubleValue;
+    case CheckoutRule::MasterOut:
+        return isDoubleValue || isTrebleValue;
+    }
+    return false;
 }
 
 bool GameEngine::isCheckoutValid(const Dart &finishingDart) const
@@ -189,6 +222,7 @@ void GameEngine::advanceTurn()
 {
     mDartsInCurrentTurn = 0;
     mCurrentPlayerIndex = (mCurrentPlayerIndex + 1) % static_cast<int>(mPlayers.size());
+    mTurnStartScore = mPlayers[mCurrentPlayerIndex].getScore();
 }
 
 GameState GameEngine::getState() const

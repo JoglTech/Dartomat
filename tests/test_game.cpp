@@ -258,6 +258,75 @@ void testUndoWithNothingToUndoIsNoOp()
     expect(engine.getState() == GameState::NotStarted, "undo before any game/throw does nothing");
 }
 
+void testBustMidTurnRevertsWholeTurn()
+{
+    GameEngine engine;
+    engine.startGame({"Alice", "Bob"}, singleLegConfig(40));
+
+    engine.recordThrow(Dart(20, Ring::Single)); // 40 -> 20
+    engine.recordThrow(Dart(19, Ring::Single)); // 20 -> 1 -> bust under double-out
+    expect(engine.getPlayers()[0].getScore() == 40, "a bust voids the whole turn, not just the busting dart");
+    expect(engine.getCurrentPlayerIndex() == 1, "turn passes after a mid-turn bust");
+
+    engine.undoLastThrow();
+    expect(engine.getPlayers()[0].getScore() == 20, "undoing the busting dart restores the mid-turn score");
+    expect(engine.getCurrentPlayerIndex() == 0, "undoing the bust gives the turn back");
+
+    engine.recordThrow(Dart(19, Ring::Single)); // bust again
+    expect(engine.getPlayers()[0].getScore() == 40, "bust after undo still reverts to the turn's start score");
+}
+
+void testBustUsesCurrentTurnStartScore()
+{
+    GameEngine engine;
+    engine.startGame({"Alice"}, singleLegConfig(100));
+
+    engine.recordThrow(Dart(20, Ring::Single));
+    engine.recordThrow(Dart(20, Ring::Single));
+    engine.recordThrow(Dart(20, Ring::Single)); // 100 -> 40, turn ends (solo: Alice again)
+    engine.recordThrow(Dart(20, Ring::Single)); // 40 -> 20
+    engine.recordThrow(Dart(20, Ring::Treble)); // 20 - 60 < 0 -> bust
+    expect(engine.getPlayers()[0].getScore() == 40, "bust reverts to the start of the *current* turn, not the leg");
+}
+
+void testRecordThrowOutcome()
+{
+    GameEngine engine;
+    expect(engine.recordThrow(Dart(20, Ring::Single)) == ThrowOutcome::Ignored, "throws before a game starts are ignored");
+
+    engine.startGame({"Alice", "Bob"}, singleLegConfig(40));
+    expect(engine.recordThrow(Dart(10, Ring::Single)) == ThrowOutcome::Scored, "normal throw reports Scored");
+    expect(engine.recordThrow(Dart(20, Ring::Treble)) == ThrowOutcome::Bust, "overshooting reports Bust");
+    expect(engine.recordThrow(Dart(20, Ring::Double)) == ThrowOutcome::Checkout, "Bob's D20 from 40 reports Checkout");
+    expect(engine.recordThrow(Dart(20, Ring::Single)) == ThrowOutcome::Ignored, "throws after the match ended are ignored");
+}
+
+void testCanUndo()
+{
+    GameEngine engine;
+    engine.startGame({"Alice", "Bob"}, singleLegConfig(501));
+    expect(!engine.canUndo(), "nothing to undo at the start of a game");
+    engine.recordThrow(Dart(20, Ring::Single));
+    expect(engine.canUndo(), "a recorded throw can be undone");
+    engine.undoLastThrow();
+    expect(!engine.canUndo(), "undo stack is empty again after undoing the only throw");
+}
+
+void testCanFinishWithOneDart()
+{
+    expect(GameEngine::canFinishWithOneDart(40, CheckoutRule::DoubleOut), "40 is a D20 finish");
+    expect(GameEngine::canFinishWithOneDart(50, CheckoutRule::DoubleOut), "50 is a bull finish under double-out");
+    expect(!GameEngine::canFinishWithOneDart(41, CheckoutRule::DoubleOut), "odd scores can't be finished with one double");
+    expect(!GameEngine::canFinishWithOneDart(42, CheckoutRule::DoubleOut), "42 is above the highest double");
+    expect(!GameEngine::canFinishWithOneDart(60, CheckoutRule::DoubleOut), "T20 doesn't finish under double-out");
+    expect(GameEngine::canFinishWithOneDart(60, CheckoutRule::MasterOut), "T20 finishes under master-out");
+    expect(!GameEngine::canFinishWithOneDart(25, CheckoutRule::MasterOut), "outer bull isn't a master-out finish");
+    expect(GameEngine::canFinishWithOneDart(25, CheckoutRule::StraightOut), "outer bull finishes straight-out");
+    expect(GameEngine::canFinishWithOneDart(17, CheckoutRule::StraightOut), "any single finishes straight-out");
+    expect(!GameEngine::canFinishWithOneDart(59, CheckoutRule::StraightOut), "59 isn't any single dart's value");
+    expect(!GameEngine::canFinishWithOneDart(0, CheckoutRule::StraightOut), "0 is not a finish");
+}
+
 } // namespace
 
 int main()
@@ -277,6 +346,11 @@ int main()
     testUndoAcrossTurnBoundary();
     testUndoRevertsCheckout();
     testUndoWithNothingToUndoIsNoOp();
+    testBustMidTurnRevertsWholeTurn();
+    testBustUsesCurrentTurnStartScore();
+    testRecordThrowOutcome();
+    testCanUndo();
+    testCanFinishWithOneDart();
 
     if (gFailures > 0) {
         std::cerr << gFailures << " test(s) failed.\n";

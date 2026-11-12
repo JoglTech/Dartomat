@@ -2,18 +2,103 @@
 #define DARTOMAT_APP_CONTROLLERS_SETTINGSCONTROLLER_H
 
 #include <QObject>
+#include <QSettings>
+#include <QString>
+#include <QVariantList>
+#include <QtQmlIntegration/qqmlintegration.h>
+
+class QQmlEngine;
+class QJSEngine;
 
 namespace dartomat::app {
 
-// Placeholder bridging QML to app settings. Behavior will be added once
-// settings logic is implemented.
+// User-facing app settings, persisted via QSettings (platform-native
+// storage -- a plist on macOS). Every setter writes through immediately,
+// so there is no separate "save" step.
+//
+// Exposed to QML as the `SettingsController` singleton. The instance is
+// created in main.cpp and handed to the QML engine via create().
 class SettingsController : public QObject
 {
     Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+    // Defaults pre-filled when setting up a new game.
+    Q_PROPERTY(int defaultStartingScore READ getDefaultStartingScore WRITE setDefaultStartingScore NOTIFY defaultStartingScoreChanged)
+    Q_PROPERTY(int defaultCheckoutRule READ getDefaultCheckoutRule WRITE setDefaultCheckoutRule NOTIFY defaultCheckoutRuleChanged)
+    Q_PROPERTY(int defaultLegsToWinSet READ getDefaultLegsToWinSet WRITE setDefaultLegsToWinSet NOTIFY defaultLegsToWinSetChanged)
+    Q_PROPERTY(int defaultSetsToWinMatch READ getDefaultSetsToWinMatch WRITE setDefaultSetsToWinMatch NOTIFY defaultSetsToWinMatchChanged)
+
+    // Storage player ids selected for the most recent game, so the players
+    // page can pre-select the same line-up next time.
+    Q_PROPERTY(QVariantList lastPlayerIds READ getLastPlayerIds WRITE setLastPlayerIds NOTIFY lastPlayerIdsChanged)
+
+    // Device: reconnect to the last used board on app start.
+    Q_PROPERTY(bool autoConnectDevice READ getAutoConnectDevice WRITE setAutoConnectDevice NOTIFY autoConnectDeviceChanged)
+    Q_PROPERTY(QString lastDeviceId READ getLastDeviceId WRITE setLastDeviceId NOTIFY lastDeviceIdChanged)
+
+    Q_PROPERTY(Theme theme READ getTheme WRITE setTheme NOTIFY themeChanged)
 
 public:
+    enum class Theme
+    {
+        System,
+        Light,
+        Dark
+    };
+    Q_ENUM(Theme)
+
+    // The default constructor uses the app's organization/application name
+    // (set in main.cpp). Tests pass an explicit .ini path instead, so they
+    // never touch the real user settings.
     explicit SettingsController(QObject *parent = nullptr);
+    SettingsController(const QString &iniFilePath, QObject *parent);
     ~SettingsController() override;
+
+    static void setInstance(SettingsController *instance);
+    static SettingsController *create(QQmlEngine *qmlEngine, QJSEngine *jsEngine);
+
+    int getDefaultStartingScore() const;
+    void setDefaultStartingScore(int score);
+
+    int getDefaultCheckoutRule() const;
+    void setDefaultCheckoutRule(int rule);
+
+    int getDefaultLegsToWinSet() const;
+    void setDefaultLegsToWinSet(int legs);
+
+    int getDefaultSetsToWinMatch() const;
+    void setDefaultSetsToWinMatch(int sets);
+
+    QVariantList getLastPlayerIds() const;
+    void setLastPlayerIds(const QVariantList &ids);
+
+    bool getAutoConnectDevice() const;
+    void setAutoConnectDevice(bool enabled);
+
+    QString getLastDeviceId() const;
+    void setLastDeviceId(const QString &deviceId);
+
+    Theme getTheme() const;
+    void setTheme(Theme theme);
+
+    Q_INVOKABLE void resetToDefaults();
+
+signals:
+    void defaultStartingScoreChanged();
+    void defaultCheckoutRuleChanged();
+    void defaultLegsToWinSetChanged();
+    void defaultSetsToWinMatchChanged();
+    void lastPlayerIdsChanged();
+    void autoConnectDeviceChanged();
+    void lastDeviceIdChanged();
+    void themeChanged();
+
+private:
+    QSettings mSettings;
+
+    static SettingsController *sInstance;
 };
 
 } // namespace dartomat::app

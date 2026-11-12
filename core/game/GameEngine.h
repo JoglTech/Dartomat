@@ -21,6 +21,16 @@ struct GameConfig
     int setsToWinMatch = 1;
 };
 
+// What a single recordThrow() call did, so callers (GameController) can
+// react to a bust or checkout without re-deriving the rules themselves.
+enum class ThrowOutcome
+{
+    Ignored,  // match not in progress -- nothing was recorded
+    Scored,   // normal throw, score reduced (turn may have passed)
+    Bust,     // whole turn's score discarded, turn passed
+    Checkout  // leg won (state is now Leg/Set/MatchFinished)
+};
+
 // Drives a full match for 1-N players: turn order, scoring/bust rules,
 // checkout detection, and leg/set/match progression.
 class GameEngine
@@ -33,14 +43,18 @@ public:
     void startGame(const std::vector<std::string> &playerNames, const GameConfig &config);
 
     // Records one dart throw for the current player and advances turn and
-    // (on checkout) leg/set/match state. No-op unless the match is
-    // currently in progress.
-    void recordThrow(const Dart &dart);
+    // (on checkout) leg/set/match state. No-op (returns Ignored) unless
+    // the match is currently in progress.
+    ThrowOutcome recordThrow(const Dart &dart);
 
     // Reverts the most recently recorded throw and everything it caused
     // (turn advance, bust, checkout, leg/set/match win). Repeatable.
     // No-op if there is nothing left to undo.
     void undoLastThrow();
+
+    // Whether undoLastThrow() would currently revert anything. False at
+    // the start of every leg, since the undo stack doesn't cross legs.
+    bool canUndo() const;
 
     // Starts the next leg (and next set, if the current set was just
     // won). Only valid while getState() is LegFinished or SetFinished.
@@ -59,11 +73,17 @@ public:
     int getLegsWon(int playerIndex) const;
     int getSetsWon(int playerIndex) const;
 
+    // Whether a remaining score of exactly `score` can be finished with a
+    // single dart under `rule` (e.g. 40 -> D20 under double-out, 50 ->
+    // inner bull). Used to flag throws as checkout attempts for stats.
+    static bool canFinishWithOneDart(int score, CheckoutRule rule);
+
 private:
     struct Snapshot
     {
         int playerIndex = 0;
         int playerScoreBefore = 0;
+        int turnStartScoreBefore = 0;
         int currentPlayerIndexBefore = 0;
         int dartsInCurrentTurnBefore = 0;
         GameState stateBefore = GameState::NotStarted;
@@ -83,6 +103,7 @@ private:
 
     int mCurrentPlayerIndex;
     int mDartsInCurrentTurn;
+    int mTurnStartScore; // current player's score when their turn began (restored on bust)
 
     int mCurrentSetNumber;
     int mCurrentLegNumberInSet;
