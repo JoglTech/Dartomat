@@ -2,6 +2,7 @@
 
 #include <QJSEngine>
 #include <QQmlEngine>
+#include <type_traits>
 
 #include "core/game/GameState.h"
 
@@ -35,6 +36,11 @@ bool isValidCheckoutRule(int rule)
 } // namespace
 
 SettingsController *SettingsController::sInstance = nullptr;
+
+// See the constructor comment in the header: if this ever becomes default-
+// constructible, QML silently gets its own second instance.
+static_assert(!std::is_default_constructible_v<SettingsController>,
+              "QML_SINGLETON controllers must not be default-constructible");
 
 SettingsController::SettingsController(QObject *parent)
     : QObject(parent)

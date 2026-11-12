@@ -1,9 +1,98 @@
 import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Dartomat
 
-// Placeholder for showing the current score.
-Item {
+// The player to throw: remaining score (large), the darts of this turn in
+// three slots, and the turn total.
+Rectangle {
     id: root
 
-    implicitWidth: 200
-    implicitHeight: 80
+    property string playerName
+    property int score
+    // [{ sector, ring, points }] -- at most 3
+    property var darts: []
+    property bool compact: false
+
+    readonly property int turnTotal: {
+        let total = 0
+        for (const dart of darts)
+            total += dart.points
+        return total
+    }
+
+    implicitWidth: 320
+    implicitHeight: layout.implicitHeight + 2 * (compact ? Theme.spacing : Theme.padding)
+    radius: Theme.radius
+    color: Theme.colors.surface
+    border.color: Theme.colors.border
+    border.width: 1
+
+    GridLayout {
+        id: layout
+        anchors.fill: parent
+        anchors.margins: root.compact ? Theme.spacing : Theme.padding
+        columns: root.compact ? 2 : 1
+        columnSpacing: Theme.padding
+        rowSpacing: root.compact ? 2 : Theme.spacing
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 0
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("%1 to throw").arg(root.playerName)
+                color: Theme.colors.textMuted
+                font.pixelSize: Theme.fonts.sizeSmall
+                elide: Text.ElideRight
+                horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignHCenter
+            }
+            Label {
+                Layout.fillWidth: true
+                text: root.score
+                color: Theme.colors.text
+                font.pixelSize: root.compact ? 44 : Theme.fonts.sizeHuge
+                font.bold: true
+                font.features: { "tnum": 1 }
+                horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignHCenter
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: !root.compact
+            Layout.alignment: root.compact ? Qt.AlignRight | Qt.AlignVCenter : Qt.AlignHCenter
+            spacing: 4
+
+            Row {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 6
+                Repeater {
+                    model: 3
+                    Rectangle {
+                        required property int index
+                        readonly property var dart: index < root.darts.length ? root.darts[index] : null
+                        width: root.compact ? 46 : 64
+                        height: root.compact ? 32 : 40
+                        radius: 6
+                        color: dart ? Theme.colors.surfaceAlt : "transparent"
+                        border.width: 1
+                        border.color: Theme.colors.border
+                        Label {
+                            anchors.centerIn: parent
+                            text: parent.dart ? Theme.dartLabel(parent.dart.sector, parent.dart.ring) : ""
+                            color: Theme.colors.text
+                            font.pixelSize: root.compact ? Theme.fonts.sizeSmall : Theme.fonts.sizeMedium
+                            font.bold: true
+                        }
+                    }
+                }
+            }
+            Label {
+                Layout.alignment: Qt.AlignHCenter
+                text: qsTr("Turn: %1").arg(root.turnTotal)
+                color: Theme.colors.textMuted
+                font.pixelSize: Theme.fonts.sizeSmall
+            }
+        }
+    }
 }

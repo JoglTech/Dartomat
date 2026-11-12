@@ -75,6 +75,11 @@ qt_add_qml_module(Dartomat
         qml/components/ScoreDisplay.qml
         qml/components/PlayerCard.qml
         qml/components/ConnectionIndicator.qml
+        qml/components/Keypad.qml
+        qml/components/AppButton.qml
+        qml/components/PageHeader.qml
+        qml/components/SectionCard.qml
+        qml/components/MatchConfigEditor.qml
         qml/theme/Colors.qml
         qml/theme/Fonts.qml
         qml/theme/Theme.qml
