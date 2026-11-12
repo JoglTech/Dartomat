@@ -2,6 +2,7 @@
 #include <QDir>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQuickStyle>
 #include <QStandardPaths>
 
 #include "app/controllers/DeviceController.h"
@@ -19,6 +20,11 @@ int main(int argc, char *argv[])
     app.setApplicationName("Dartomat");
     app.setOrganizationName("Dartomat");
 
+    // Basic is the one Qt Quick Controls style that fully follows the
+    // app's own palette (Main.qml), so light/dark theming works the same
+    // on every platform.
+    QQuickStyle::setStyle("Basic");
+
     // Database lives in the platform's per-user app data folder
     // (macOS: ~/Library/Application Support/Dartomat/Dartomat).
     const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
@@ -32,7 +38,7 @@ int main(int argc, char *argv[])
 
     // Controllers are owned here (stack, outliving the QML engine below)
     // and handed to QML as singletons via their static create().
-    app::SettingsController settingsController;
+    app::SettingsController settingsController(nullptr);
     app::PlayerController playerController(&database);
     app::StatisticsController statisticsController(&database);
     app::GameController gameController(&database);

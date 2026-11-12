@@ -208,21 +208,40 @@ depends on all three.
 
 ## Phase 7 — QML UI (`app/qml/`)
 
-- [ ] `theme/Colors.qml`, `Fonts.qml`: fill in the real palette/typography (placeholders exist)
-- [ ] `components/Dartboard.qml`: build the visual dartboard (static first, interactive later if needed)
-- [ ] `components/ScoreDisplay.qml`: bind to `GameController` score properties
-- [ ] `components/PlayerCard.qml`: bind to player name/score/turn-indicator
-- [ ] `components/ConnectionIndicator.qml`: bind to `DeviceController` connection state
-- [ ] `pages/HomePage.qml`: real navigation entry point (start game, view stats, settings)
-- [ ] `pages/PlayersPage.qml`: add/remove/select players before starting a game
-- [ ] `pages/GamePage.qml`: assemble `Dartboard` + `ScoreDisplay` + `PlayerCard`s, wire to `GameController`
-- [ ] `pages/StatisticsPage.qml`: bind to `StatisticsController`
-- [ ] `pages/SettingsPage.qml`: bind to `SettingsController`
-- [ ] `App.qml`: replace the single `HomePage` `StackView` root with real navigation between all pages
+### Decisions (locked in 2026-11-12)
+
+- **Target devices**: mainly tablets and notebooks, but phones must be usable too. Every page is responsive: from `Theme.wideBreakpoint` (760 px) content sits side by side; below that it stacks in one column. Anything tappable is at least 44 px (`Theme.touchTarget`).
+- **Manual dart entry** (there's no hardware yet): both a clickable dartboard and a number keypad, switchable on the game page. Both call the same `GameController.recordHit()` as the board does.
+- **Language**: English, every string wrapped in `qsTr()` for later translations.
+- **Theme**: light + dark palettes in `Colors.qml`, driven by `SettingsController.theme`. "System" follows the OS appearance.
+
+### Tasks
+
+- [x] `theme/Colors.qml`, `Fonts.qml`: fill in the real palette/typography (placeholders exist)
+- [x] `components/Dartboard.qml`: build the visual dartboard (static first, interactive later if needed)
+- [x] `components/ScoreDisplay.qml`: bind to `GameController` score properties
+- [x] `components/PlayerCard.qml`: bind to player name/score/turn-indicator
+- [x] `components/ConnectionIndicator.qml`: bind to `DeviceController` connection state
+- [x] `pages/HomePage.qml`: real navigation entry point (start game, view stats, settings)
+- [x] `pages/PlayersPage.qml`: add/remove/select players before starting a game
+- [x] `pages/GamePage.qml`: assemble `Dartboard` + `ScoreDisplay` + `PlayerCard`s, wire to `GameController`
+- [x] `pages/StatisticsPage.qml`: bind to `StatisticsController`
+- [x] `pages/SettingsPage.qml`: bind to `SettingsController`
+- [x] `App.qml`: replace the single `HomePage` `StackView` root with real navigation between all pages
+
+### Implementation notes
+
+- **Qt Quick Controls style is forced to Basic** (`main.cpp`). The native macOS style ignores custom palettes and backgrounds. Basic draws every stock control (ComboBox, SpinBox, CheckBox, dialogs) from the window palette that `Main.qml` fills from the theme.
+- **Phase 6 bug found and fixed while checking the UI**: `SettingsController` had a default constructor. For a default-constructible `QML_SINGLETON`, the QML engine creates its *own* instance and ignores `create()`, so QML and C++ silently used two different settings objects (theme and last line-up didn't reach the UI). The constructor now requires its argument, guarded by a `static_assert`.
+- **Dartboard geometry is deliberately not to scale**: the treble, double and bull rings are much wider than on a real board, so they're hittable with a finger on a phone. The board's surround counts as a miss. Markers numbered 1–3 show the current turn's darts at the middle of their segment, because only sector/ring are known, not the exact position.
+- **Navigation lives in `App.qml` only**: pages emit intent signals (`backClicked`, `gameStarted`, …) and App decides what to push. Starting a game *replaces* the setup page, so "back" from a game goes home (the match keeps running and can be resumed from there).
+- **Leg/set/match results are an overlay on the game page**, driven by `GameController.state`. It offers "Undo last dart" (a mis-detected checkout) next to "Next leg" / "Confirm & save". After saving it offers "Rematch" and "Home".
+- **New shared components**: `AppButton` (themed, touch-sized, also used checkable as a segmented control), `PageHeader`, `SectionCard`, `MatchConfigEditor` (shared by game setup and default settings; stateless: values in, `*Edited` signals out), `Keypad`.
+- **Checked visually** with an offscreen run, not committed: a temporary harness played a match and captured every page at tablet (1180×800) and phone (390×844) size, in light and dark. It used a throwaway database and settings file, never the real user data.
 
 ## Phase 8 — Testing & Polish
 
-- [ ] Expand `tests/` further if new testable units emerge (`test_scoring` and `test_storage` already exist, from Phases 2 and 5)
+- [ ] Expand `tests/` further if new testable units emerge (`test_scoring`, `test_storage` and `test_game_controller` already exist, from Phases 2, 5 and 6)
 - [ ] Manual end-to-end test: fake/mock device input → full game playthrough → stats saved
 - [ ] Error handling pass: device disconnects mid-game, invalid throws, empty player list, etc.
 - [ ] App icon, window title/metadata cleanup

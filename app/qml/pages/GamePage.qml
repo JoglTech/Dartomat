@@ -1,19 +1,403 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import Dartomat
 
+// The running match. Wide screens show the scoreboard and the dart input
+// side by side; phones stack them, with a compact horizontal player strip.
+// Hits arrive either from the board (wired in C++) or from the manual
+// input here; both end up in GameController.recordHit().
 Page {
     id: root
+
+    signal backClicked()
+    signal settingsClicked()
+
+    readonly property bool wide: width >= Theme.wideBreakpoint
+    readonly property int gameState: GameController.state
+    readonly property bool inProgress: gameState === GameController.GameState.InProgress
+    readonly property var players: GameController.players
+    readonly property var currentPlayer: players.length > 0 ? players[GameController.currentPlayerIndex] : null
+    readonly property bool multipleSets: GameController.setsToWinMatch > 1
+
+    // 0 = dartboard, 1 = keypad
+    property int inputMode: 0
+
+    function playerName(index) {
+        return index >= 0 && index < players.length ? players[index].name : ""
+    }
+
+    function rematch() {
+        const ids = players.map((player) => player.storageId)
+        GameController.startGame(ids, GameController.startingScore, GameController.checkoutRule,
+                                 GameController.legsToWinSet, GameController.setsToWinMatch)
+    }
 
     background: Rectangle {
         color: Theme.colors.background
     }
 
-    Label {
+    header: PageHeader {
+        title: root.multipleSets
+            ? qsTr("Set %1 · Leg %2").arg(GameController.currentSet).arg(GameController.currentLeg)
+            : qsTr("Leg %1").arg(GameController.currentLeg)
+        subtitle: qsTr("%1 · %2 · First to %3 legs%4")
+            .arg(GameController.startingScore)
+            .arg(Theme.checkoutRuleName(GameController.checkoutRule))
+            .arg(GameController.legsToWinSet)
+            .arg(root.multipleSets ? qsTr(", %1 sets").arg(GameController.setsToWinMatch) : "")
+        onBackClicked: root.backClicked()
+
+        ConnectionIndicator {
+            compact: !root.wide
+            onClicked: root.settingsClicked()
+        }
+        AppButton {
+            kind: AppButton.Flat
+            text: "⋯"
+            font.pixelSize: Theme.fonts.sizeLarge
+            Accessible.name: qsTr("More")
+            onClicked: gameMenu.popup()
+
+            Menu {
+                id: gameMenu
+                MenuItem {
+                    text: qsTr("Board settings")
+                    onTriggered: root.settingsClicked()
+                }
+                MenuItem {
+                    text: qsTr("Abandon game")
+                    onTriggered: abandonDialog.open()
+                }
+            }
+        }
+    }
+
+    GridLayout {
+        anchors.fill: parent
+        anchors.margins: root.wide ? Theme.padding : Theme.spacing
+        columns: root.wide ? 2 : 1
+        columnSpacing: Theme.padding
+        rowSpacing: Theme.spacing
+
+        // --- Scoreboard ---------------------------------------------------
+        ColumnLayout {
+            Layout.fillWidth: !root.wide
+            Layout.fillHeight: root.wide
+            Layout.preferredWidth: root.wide ? Math.min(420, root.width * 0.4) : -1
+            spacing: Theme.spacing
+
+            ScoreDisplay {
+                Layout.fillWidth: true
+                compact: !root.wide
+                playerName: root.currentPlayer ? root.currentPlayer.name : ""
+                score: root.currentPlayer ? root.currentPlayer.score : 0
+                darts: GameController.currentTurnDarts
+            }
+
+            ListView {
+                id: playerList
+                Layout.fillWidth: true
+                Layout.fillHeight: root.wide
+                Layout.preferredHeight: root.wide ? -1 : 72
+                orientation: root.wide ? ListView.Vertical : ListView.Horizontal
+                spacing: Theme.spacing
+                clip: true
+                model: root.players
+                currentIndex: GameController.currentPlayerIndex
+                highlightFollowsCurrentItem: false
+                onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
+
+                delegate: PlayerCard {
+                    required property int index
+                    required property var modelData
+                    width: root.wide ? playerList.width : implicitWidth
+                    compact: !root.wide
+                    name: modelData.name
+                    score: modelData.score
+                    legsWon: modelData.legsWon
+                    setsWon: modelData.setsWon
+                    showSets: root.multipleSets
+                    active: modelData.isCurrent
+                }
+            }
+        }
+
+        // --- Dart input ---------------------------------------------------
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: Theme.spacing
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                AppButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    text: qsTr("Board")
+                    checkable: true
+                    checked: root.inputMode === 0
+                    onClicked: root.inputMode = 0
+                }
+                AppButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    text: qsTr("Keypad")
+                    checkable: true
+                    checked: root.inputMode === 1
+                    onClicked: root.inputMode = 1
+                }
+            }
+
+            StackLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                currentIndex: root.inputMode
+
+                Dartboard {
+                    interactive: root.inProgress
+                    markers: GameController.currentTurnDarts
+                    onHit: (sector, ring) => GameController.recordHit(sector, ring)
+                }
+                Keypad {
+                    interactive: root.inProgress
+                    onHit: (sector, ring) => GameController.recordHit(sector, ring)
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                AppButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    text: qsTr("Undo")
+                    enabled: GameController.canUndo
+                    onClicked: GameController.undoLastThrow()
+                }
+                AppButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    visible: root.inputMode === 0 // the keypad has its own
+                    text: qsTr("Miss")
+                    enabled: root.inProgress
+                    onClicked: GameController.recordHit(0, GameController.Ring.Miss)
+                }
+                AppButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    text: qsTr("End turn")
+                    enabled: root.inProgress
+                    onClicked: GameController.nextPlayer()
+                }
+            }
+        }
+    }
+
+    // --- Transient notices (bust, invalid hit, device errors) -------------
+    Rectangle {
+        id: toast
+
+        function show(message, color) {
+            toastLabel.text = message
+            toast.color = color
+            toastAnimation.restart()
+        }
+
+        // Centered over everything: a bust has to be noticed from the oche.
         anchors.centerIn: parent
-        text: qsTr("Game")
-        color: Theme.colors.text
-        font.family: Theme.fonts.family
-        font.pixelSize: Theme.fonts.sizeLarge
+        width: toastLabel.implicitWidth + 4 * Theme.padding
+        height: toastLabel.implicitHeight + 2 * Theme.padding
+        radius: height / 2
+        opacity: 0
+        visible: opacity > 0
+        z: 10
+
+        Label {
+            id: toastLabel
+            anchors.centerIn: parent
+            color: "#ffffff"
+            font.pixelSize: Theme.fonts.sizeXLarge
+            font.bold: true
+        }
+
+        SequentialAnimation {
+            id: toastAnimation
+            NumberAnimation { target: toast; property: "opacity"; to: 1; duration: 120 }
+            PauseAnimation { duration: 1400 }
+            NumberAnimation { target: toast; property: "opacity"; to: 0; duration: 300 }
+        }
+    }
+
+    Connections {
+        target: GameController
+        function onBust(playerIndex) {
+            toast.show(qsTr("BUST – %1").arg(root.playerName(playerIndex)), Qt.darker(Theme.colors.warning, 1.25))
+        }
+        function onInvalidHit(sector, ring) {
+            toast.show(qsTr("Invalid hit ignored"), Theme.colors.danger)
+        }
+        function onMatchSaveFailed() {
+            saveErrorLabel.visible = true
+        }
+        function onMatchSaved(gameId) {
+            saveErrorLabel.visible = false
+        }
+    }
+
+    Connections {
+        target: DeviceController
+        function onDeviceErrorReceived(code, message) {
+            toast.show(qsTr("Board: %1").arg(message), Theme.colors.danger)
+        }
+    }
+
+    // --- Leg / set / match result overlay ----------------------------------
+    Rectangle {
+        id: resultOverlay
+
+        readonly property bool legDone: root.gameState === GameController.GameState.LegFinished
+        readonly property bool setDone: root.gameState === GameController.GameState.SetFinished
+        readonly property bool matchDone: root.gameState === GameController.GameState.MatchFinished
+        readonly property string winner: root.playerName(GameController.lastLegWinnerIndex)
+
+        anchors.fill: parent
+        visible: legDone || setDone || matchDone
+        color: Qt.rgba(0, 0, 0, 0.55)
+        z: 5
+
+        // Swallow clicks so nothing behind the overlay can be hit.
+        MouseArea {
+            anchors.fill: parent
+        }
+
+        SectionCard {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 2 * Theme.padding, 440)
+
+            Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                color: Theme.colors.text
+                font.pixelSize: Theme.fonts.sizeXLarge
+                font.bold: true
+                text: {
+                    if (resultOverlay.matchDone && !GameController.awaitingConfirmation)
+                        return qsTr("Match saved")
+                    if (resultOverlay.matchDone)
+                        return qsTr("%1 wins the match!").arg(resultOverlay.winner)
+                    if (resultOverlay.setDone)
+                        return qsTr("%1 wins set %2").arg(resultOverlay.winner).arg(GameController.currentSet)
+                    return qsTr("%1 wins leg %2").arg(resultOverlay.winner).arg(GameController.currentLeg)
+                }
+            }
+
+            // Standings
+            Repeater {
+                model: root.players
+                RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Label {
+                        Layout.fillWidth: true
+                        text: parent.modelData.name
+                        color: Theme.colors.text
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        text: root.multipleSets
+                            ? qsTr("Sets %1 · Legs %2").arg(parent.modelData.setsWon).arg(parent.modelData.legsWon)
+                            : qsTr("Legs %1").arg(parent.modelData.legsWon)
+                        color: Theme.colors.textMuted
+                    }
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.spacing
+                visible: GameController.awaitingConfirmation
+                text: qsTr("Check the final dart before saving. Once saved, the match can't be changed any more.")
+                color: Theme.colors.textMuted
+                font.pixelSize: Theme.fonts.sizeSmall
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                id: saveErrorLabel
+                Layout.fillWidth: true
+                visible: false
+                text: qsTr("Saving failed. Please try again.")
+                color: Theme.colors.danger
+                wrapMode: Text.WordWrap
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.spacing
+                spacing: Theme.spacing
+
+                AppButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    visible: GameController.canUndo
+                    text: qsTr("Undo last dart")
+                    onClicked: GameController.undoLastThrow()
+                }
+                AppButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    visible: resultOverlay.legDone || resultOverlay.setDone
+                    kind: AppButton.Primary
+                    text: resultOverlay.setDone ? qsTr("Next set") : qsTr("Next leg")
+                    onClicked: GameController.startNextLeg()
+                }
+                AppButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    visible: GameController.awaitingConfirmation
+                    kind: AppButton.Primary
+                    text: qsTr("Confirm & save")
+                    onClicked: GameController.confirmMatchResult()
+                }
+                AppButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    visible: resultOverlay.matchDone && !GameController.awaitingConfirmation
+                    text: qsTr("Home")
+                    onClicked: root.backClicked()
+                }
+                AppButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    visible: resultOverlay.matchDone && !GameController.awaitingConfirmation
+                    kind: AppButton.Primary
+                    text: qsTr("Rematch")
+                    onClicked: root.rematch()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: abandonDialog
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(root.width - 2 * Theme.padding, 380)
+        modal: true
+        title: qsTr("Abandon this game?")
+        standardButtons: Dialog.Yes | Dialog.Cancel
+
+        Label {
+            width: parent.width
+            text: qsTr("The match is discarded and won't count in the statistics.")
+            color: Theme.colors.text
+            wrapMode: Text.WordWrap
+        }
+
+        onAccepted: {
+            GameController.abandonGame()
+            root.backClicked()
+        }
     }
 }

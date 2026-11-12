@@ -49,10 +49,14 @@ public:
     };
     Q_ENUM(Theme)
 
-    // The default constructor uses the app's organization/application name
-    // (set in main.cpp). Tests pass an explicit .ini path instead, so they
-    // never touch the real user settings.
-    explicit SettingsController(QObject *parent = nullptr);
+    // Uses the app's organization/application name (set in main.cpp).
+    // Tests pass an explicit .ini path instead, so they never touch the
+    // real user settings.
+    //
+    // Deliberately no default argument: a default-constructible
+    // QML_SINGLETON is instantiated by the QML engine itself, ignoring
+    // create(), which would leave QML with a second, separate instance.
+    explicit SettingsController(QObject *parent);
     SettingsController(const QString &iniFilePath, QObject *parent);
     ~SettingsController() override;
 

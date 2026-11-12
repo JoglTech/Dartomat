@@ -1,9 +1,96 @@
 import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Dartomat
 
-// Placeholder for a single player's summary card.
-Item {
+// One player's standing in the running match. `compact` is the narrow
+// variant for the horizontal player strip on phones.
+Rectangle {
     id: root
 
-    implicitWidth: 220
-    implicitHeight: 100
+    property string name
+    property int score
+    property int legsWon
+    property int setsWon
+    property bool showSets: false
+    property bool active: false
+    property bool compact: false
+
+    implicitWidth: compact ? 120 : 260
+    implicitHeight: compact ? 72 : 72
+    radius: Theme.radius
+    color: active ? Qt.alpha(Theme.colors.primary, Theme.colors.dark ? 0.18 : 0.08) : Theme.colors.surface
+    border.width: active ? 2 : 1
+    border.color: active ? Theme.colors.primary : Theme.colors.border
+
+    readonly property string standing: showSets
+        ? qsTr("Sets %1 · Legs %2").arg(setsWon).arg(legsWon)
+        : qsTr("Legs %1").arg(legsWon)
+
+    // Wide: name + standing on the left, score on the right.
+    RowLayout {
+        visible: !root.compact
+        anchors.fill: parent
+        anchors.leftMargin: Theme.padding
+        anchors.rightMargin: Theme.padding
+        spacing: Theme.spacing
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 2
+            Label {
+                Layout.fillWidth: true
+                text: root.name
+                color: Theme.colors.text
+                font.pixelSize: Theme.fonts.sizeMedium
+                font.bold: root.active
+                elide: Text.ElideRight
+            }
+            Label {
+                text: root.standing
+                color: Theme.colors.textMuted
+                font.pixelSize: Theme.fonts.sizeSmall
+            }
+        }
+        Label {
+            text: root.score
+            color: Theme.colors.text
+            font.pixelSize: Theme.fonts.sizeXLarge
+            font.bold: true
+            font.features: { "tnum": 1 }
+        }
+    }
+
+    // Compact: stacked and centered.
+    ColumnLayout {
+        visible: root.compact
+        anchors.fill: parent
+        anchors.margins: 6
+        spacing: 0
+        Label {
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            text: root.name
+            color: Theme.colors.text
+            font.pixelSize: Theme.fonts.sizeSmall
+            font.bold: root.active
+            elide: Text.ElideRight
+        }
+        Label {
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            text: root.score
+            color: Theme.colors.text
+            font.pixelSize: Theme.fonts.sizeLarge
+            font.bold: true
+            font.features: { "tnum": 1 }
+        }
+        Label {
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            text: root.showSets ? qsTr("S%1 · L%2").arg(root.setsWon).arg(root.legsWon) : qsTr("L%1").arg(root.legsWon)
+            color: Theme.colors.textMuted
+            font.pixelSize: 11
+        }
+    }
 }
