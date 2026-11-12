@@ -13,6 +13,9 @@ Rectangle {
     // [{ sector, ring, points }] -- at most 3
     property var darts: []
     property bool compact: false
+    // The turn is over (3 darts or bust) and waits for "Next".
+    property bool turnComplete: false
+    property bool bust: false
 
     readonly property int turnTotal: {
         let total = 0
@@ -89,9 +92,12 @@ Rectangle {
             }
             Label {
                 Layout.alignment: Qt.AlignHCenter
-                text: qsTr("Turn: %1").arg(root.turnTotal)
-                color: Theme.colors.textMuted
+                text: root.bust ? qsTr("BUST · press Next")
+                    : root.turnComplete ? qsTr("Turn: %1 · press Next").arg(root.turnTotal)
+                    : qsTr("Turn: %1").arg(root.turnTotal)
+                color: root.bust ? Theme.colors.warning : root.turnComplete ? Theme.colors.text : Theme.colors.textMuted
                 font.pixelSize: Theme.fonts.sizeSmall
+                font.bold: root.turnComplete
             }
         }
     }

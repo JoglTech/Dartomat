@@ -27,6 +27,7 @@ depends on all three.
 - **GameState**: expanded now to cover leg/set/match completion (see task below), not just Not Started/In Progress/Finished.
 - **Bust rule**: derived from the checkout rule — bust (turn's score change discarded, turn passes) when the resulting score is `< 0`, or `== 0` on a dart that doesn't satisfy the active checkout rule (e.g. not a double, when double-out is active), or (double-out only) `== 1` since no possible finish remains.
 - **Bullseye**: inner bull (50) counts as a valid "double" for double-out checkout purposes.
+- **Turn hand-over is explicit** (changed 2026-11-12, after Phase 7): after the 3rd dart or a bust the turn is only marked *complete*. `GameEngine::endTurn()` / `GameController::nextTurn()` passes it on, via the "Next" button now and later via a board event such as "darts pulled out". Hits that arrive while the turn is complete are ignored, so a board detecting something while the darts are being pulled can't score for anyone. "Next" before the 3rd dart records the remaining darts as misses.
 
 ### Tasks
 

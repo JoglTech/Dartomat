@@ -26,8 +26,8 @@ struct GameConfig
 enum class ThrowOutcome
 {
     Ignored,  // match not in progress -- nothing was recorded
-    Scored,   // normal throw, score reduced (turn may have passed)
-    Bust,     // whole turn's score discarded, turn passed
+    Scored,   // normal throw, score reduced (the turn may now be complete)
+    Bust,     // whole turn's score discarded, turn complete
     Checkout  // leg won (state is now Leg/Set/MatchFinished)
 };
 
@@ -42,10 +42,27 @@ public:
     // and configuration. No-op if playerNames is empty.
     void startGame(const std::vector<std::string> &playerNames, const GameConfig &config);
 
-    // Records one dart throw for the current player and advances turn and
-    // (on checkout) leg/set/match state. No-op (returns Ignored) unless
-    // the match is currently in progress.
+    // Records one dart throw for the current player and (on checkout)
+    // advances leg/set/match state. No-op (returns Ignored) unless the
+    // match is in progress and the current turn isn't complete yet.
+    //
+    // The turn never passes on its own: after the 3rd dart or a bust the
+    // turn is only marked complete (isTurnComplete()), and endTurn() has
+    // to be called to move on -- e.g. once the darts were pulled out of
+    // the board, so throws detected in between can't count for anyone.
     ThrowOutcome recordThrow(const Dart &dart);
+
+    // Passes the turn to the next player. Allowed before the turn is
+    // complete too (the remaining darts are simply not recorded). Returns
+    // false if no match is in progress.
+    bool endTurn();
+
+    // True once the current player has thrown 3 darts or busted, until
+    // endTurn() is called.
+    bool isTurnComplete() const;
+
+    // True if the current (complete) turn ended in a bust.
+    bool isTurnBust() const;
 
     // Reverts the most recently recorded throw and everything it caused
     // (turn advance, bust, checkout, leg/set/match win). Repeatable.
@@ -84,6 +101,8 @@ private:
         int playerIndex = 0;
         int playerScoreBefore = 0;
         int turnStartScoreBefore = 0;
+        bool turnCompleteBefore = false;
+        bool turnBustBefore = false;
         int currentPlayerIndexBefore = 0;
         int dartsInCurrentTurnBefore = 0;
         GameState stateBefore = GameState::NotStarted;
@@ -104,6 +123,8 @@ private:
     int mCurrentPlayerIndex;
     int mDartsInCurrentTurn;
     int mTurnStartScore; // current player's score when their turn began (restored on bust)
+    bool mTurnComplete;  // 3 darts thrown or bust -- waiting for endTurn()
+    bool mTurnBust;
 
     int mCurrentSetNumber;
     int mCurrentLegNumberInSet;

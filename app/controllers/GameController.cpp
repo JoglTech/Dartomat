@@ -95,6 +95,16 @@ int GameController::getDartsThrownInTurn() const
     return mEngine.getDartsThrownInCurrentTurn();
 }
 
+bool GameController::isTurnComplete() const
+{
+    return mEngine.getState() == core::GameState::InProgress && mEngine.isTurnComplete();
+}
+
+bool GameController::isTurnBust() const
+{
+    return isTurnComplete() && mEngine.isTurnBust();
+}
+
 QVariantList GameController::getCurrentTurnDarts() const
 {
     QVariantList darts;
@@ -212,6 +222,10 @@ void GameController::recordHit(int sector, int ring)
         emit invalidHit(sector, ring);
         return;
     }
+    if (mEngine.isTurnComplete()) {
+        emit hitIgnoredTurnComplete();
+        return;
+    }
 
     recordDart(score.getDart());
 }
@@ -286,19 +300,20 @@ void GameController::undoLastThrow()
     emit gameChanged();
 }
 
-void GameController::nextPlayer()
+void GameController::nextTurn()
 {
     if (mEngine.getState() != core::GameState::InProgress) {
         return;
     }
 
-    const int playerIndex = mEngine.getCurrentPlayerIndex();
-    const int remaining = kDartsPerTurn - mEngine.getDartsThrownInCurrentTurn();
-    for (int i = 0; i < remaining && mEngine.getCurrentPlayerIndex() == playerIndex
-         && mEngine.getState() == core::GameState::InProgress;
-         ++i) {
+    // A miss can never bust or check out, so this always ends with the
+    // turn complete after at most three darts.
+    for (int i = 0; i < kDartsPerTurn && !mEngine.isTurnComplete(); ++i) {
         recordDart(core::Dart(0, core::Ring::Miss));
     }
+
+    mEngine.endTurn();
+    emit gameChanged();
 }
 
 void GameController::startNextLeg()

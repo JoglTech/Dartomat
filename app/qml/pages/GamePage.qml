@@ -16,6 +16,8 @@ Page {
     readonly property bool wide: width >= Theme.wideBreakpoint
     readonly property int gameState: GameController.state
     readonly property bool inProgress: gameState === GameController.GameState.InProgress
+    // Darts can be entered: match running and the current turn still open.
+    readonly property bool acceptsDarts: inProgress && !GameController.turnComplete
     readonly property var players: GameController.players
     readonly property var currentPlayer: players.length > 0 ? players[GameController.currentPlayerIndex] : null
     readonly property bool multipleSets: GameController.setsToWinMatch > 1
@@ -93,6 +95,8 @@ Page {
                 playerName: root.currentPlayer ? root.currentPlayer.name : ""
                 score: root.currentPlayer ? root.currentPlayer.score : 0
                 darts: GameController.currentTurnDarts
+                bust: GameController.turnBust
+                turnComplete: GameController.turnComplete
             }
 
             ListView {
@@ -156,12 +160,12 @@ Page {
                 currentIndex: root.inputMode
 
                 Dartboard {
-                    interactive: root.inProgress
+                    interactive: root.acceptsDarts
                     markers: GameController.currentTurnDarts
                     onHit: (sector, ring) => GameController.recordHit(sector, ring)
                 }
                 Keypad {
-                    interactive: root.inProgress
+                    interactive: root.acceptsDarts
                     onHit: (sector, ring) => GameController.recordHit(sector, ring)
                 }
             }
@@ -181,15 +185,18 @@ Page {
                     Layout.preferredWidth: 1
                     visible: root.inputMode === 0 // the keypad has its own
                     text: qsTr("Miss")
-                    enabled: root.inProgress
+                    enabled: root.acceptsDarts
                     onClicked: GameController.recordHit(0, GameController.Ring.Miss)
                 }
+                // Passes the turn on. Before the turn is complete it counts
+                // the remaining darts as misses (bounce-outs etc.).
                 AppButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
-                    text: qsTr("End turn")
+                    text: qsTr("Next")
+                    kind: GameController.turnComplete ? AppButton.Primary : AppButton.Secondary
                     enabled: root.inProgress
-                    onClicked: GameController.nextPlayer()
+                    onClicked: GameController.nextTurn()
                 }
             }
         }
@@ -230,8 +237,18 @@ Page {
         }
     }
 
+    // Enter = Next on a keyboard (notebook use).
+    Shortcut {
+        sequences: ["Return", "Enter"]
+        enabled: root.inProgress && !resultOverlay.visible
+        onActivated: GameController.nextTurn()
+    }
+
     Connections {
         target: GameController
+        function onHitIgnoredTurnComplete() {
+            toast.show(qsTr("Turn complete – tap Next"), Qt.darker(Theme.colors.textMuted, 1.6))
+        }
         function onBust(playerIndex) {
             toast.show(qsTr("BUST – %1").arg(root.playerName(playerIndex)), Qt.darker(Theme.colors.warning, 1.25))
         }

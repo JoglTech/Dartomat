@@ -50,6 +50,11 @@ class GameController : public QObject
     Q_PROPERTY(int currentPlayerIndex READ getCurrentPlayerIndex NOTIFY gameChanged)
     Q_PROPERTY(int dartsThrownInTurn READ getDartsThrownInTurn NOTIFY gameChanged)
 
+    // The current player threw 3 darts or busted; hits are ignored until
+    // nextTurn() is called (button now, "darts pulled out" event later).
+    Q_PROPERTY(bool turnComplete READ isTurnComplete NOTIFY gameChanged)
+    Q_PROPERTY(bool turnBust READ isTurnBust NOTIFY gameChanged)
+
     // The current player's darts so far this turn: [{ sector, ring, points }]
     Q_PROPERTY(QVariantList currentTurnDarts READ getCurrentTurnDarts NOTIFY gameChanged)
 
@@ -109,6 +114,8 @@ public:
     QVariantList getPlayers() const;
     int getCurrentPlayerIndex() const;
     int getDartsThrownInTurn() const;
+    bool isTurnComplete() const;
+    bool isTurnBust() const;
     QVariantList getCurrentTurnDarts() const;
     int getLastLegWinnerIndex() const;
     int getCurrentSet() const;
@@ -130,9 +137,6 @@ public:
     // Not possible across a leg boundary, or once the match is confirmed.
     Q_INVOKABLE void undoLastThrow();
 
-    // Ends the current player's turn early by recording the remaining
-    // darts as misses (e.g. a dart bounced out and the board saw nothing).
-    Q_INVOKABLE void nextPlayer();
 
     // Continues after a won leg or set. Only valid in Leg/SetFinished.
     Q_INVOKABLE void startNextLeg();
@@ -151,6 +155,13 @@ public slots:
     // (per ScoringEngine) emit invalidHit() instead.
     void recordHit(int sector, int ring);
 
+    // Passes the turn to the next player. Normally called once the turn is
+    // complete; called earlier, the darts not thrown/detected yet are
+    // recorded as misses first (e.g. a bounce-out the board never saw),
+    // so every turn in the log has three darts. A slot, so a future board
+    // event (darts pulled out) can be connected to it directly.
+    void nextTurn();
+
 signals:
     // Any of the properties above may have changed.
     void gameChanged();
@@ -159,6 +170,8 @@ signals:
     void throwRecorded(int playerIndex, int sector, int ring, int points);
     void throwUndone();
     void invalidHit(int sector, int ring);
+    // A valid hit arrived while the turn was already complete.
+    void hitIgnoredTurnComplete();
     void bust(int playerIndex);
     void legWon(int playerIndex);
     void setWon(int playerIndex);
