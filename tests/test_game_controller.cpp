@@ -104,12 +104,26 @@ void testBustSignalAndNextPlayer()
     controller.recordHit(19, kSingle); // 20 -> 1 -> bust
     expect(bustPlayer == 0, "bust signal names the busting player");
     expect(controller.getPlayers()[0].toMap().value("score").toInt() == 40, "bust reverts the whole turn");
-    expect(controller.getCurrentPlayerIndex() == 1, "turn passed to Bob");
+    expect(controller.isTurnComplete() && controller.isTurnBust(), "the bust completes the turn");
+    expect(controller.getCurrentPlayerIndex() == 0, "the turn stays with Alice until nextTurn");
+
+    int ignored = 0;
+    QObject::connect(&controller, &GameController::hitIgnoredTurnComplete, [&] { ++ignored; });
+    controller.recordHit(20, kSingle);
+    expect(ignored == 1, "hits after a complete turn are ignored and reported");
+    expect(controller.getCurrentTurnDarts().size() == 2, "the ignored hit isn't recorded");
+
+    controller.nextTurn();
+    expect(controller.getCurrentPlayerIndex() == 1, "nextTurn passes to Bob");
+    expect(!controller.isTurnComplete() && !controller.isTurnBust(), "Bob's turn is open");
 
     controller.recordHit(5, kSingle);
-    controller.nextPlayer();
-    expect(controller.getCurrentPlayerIndex() == 0, "nextPlayer ends Bob's turn");
+    controller.nextTurn();
+    expect(controller.getCurrentPlayerIndex() == 0, "nextTurn ends Bob's turn early");
     expect(controller.getPlayers()[1].toMap().value("score").toInt() == 35, "remaining darts count as misses");
+    controller.undoLastThrow();
+    expect(controller.getCurrentPlayerIndex() == 1 && controller.getDartsThrownInTurn() == 2,
+           "undo goes back into Bob's turn, removing one filled-in miss");
 }
 
 void testConfirmThenSave()
@@ -138,7 +152,8 @@ void testConfirmThenSave()
     expect(controller.getLastLegWinnerIndex() == -1, "leg winner is cleared by undoing the checkout");
 
     controller.recordHit(15, kSingle); // 30 -> 15, Alice's turn continues (2 darts)
-    controller.recordHit(3, kSingle);  // 15 -> 12, turn passes to Bob
+    controller.recordHit(3, kSingle);  // 15 -> 12, turn complete
+    controller.nextTurn();
     controller.recordHit(20, kDouble); // Bob: 40 -> 0 checkout
     expect(matchWonPlayer == 1, "matchWon fires for Bob");
 

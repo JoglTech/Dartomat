@@ -62,8 +62,15 @@ void testNormalScoring()
     engine.recordThrow(Dart(20, Ring::Treble)); // 60
     engine.recordThrow(Dart(20, Ring::Treble)); // 60
     expect(engine.getPlayers()[0].getScore() == 321, "score after 3 darts (180 total)");
-    expect(engine.getCurrentPlayerIndex() == 1, "turn passes to Bob after 3 darts");
+    expect(engine.isTurnComplete(), "the turn is complete after 3 darts");
+    expect(engine.getCurrentPlayerIndex() == 0, "the turn does not pass on its own");
+    expect(engine.recordThrow(Dart(20, Ring::Single)) == ThrowOutcome::Ignored, "a 4th dart is ignored");
+    expect(engine.getPlayers()[0].getScore() == 321, "the ignored dart doesn't score");
+
+    expect(engine.endTurn(), "endTurn passes the turn");
+    expect(engine.getCurrentPlayerIndex() == 1, "turn passes to Bob after endTurn");
     expect(engine.getDartsThrownInCurrentTurn() == 0, "dart count resets for the new turn");
+    expect(!engine.isTurnComplete(), "Bob's turn is open");
 }
 
 void testBustOverScore()
@@ -73,7 +80,10 @@ void testBustOverScore()
 
     engine.recordThrow(Dart(20, Ring::Treble)); // 60 > 40 -> bust
     expect(engine.getPlayers()[0].getScore() == 40, "score is unchanged after a bust");
+    expect(engine.isTurnComplete() && engine.isTurnBust(), "a bust completes the turn and is flagged");
+    engine.endTurn();
     expect(engine.getCurrentPlayerIndex() == 1, "turn passes to the next player after a bust");
+    expect(!engine.isTurnBust(), "the bust flag is cleared for the next turn");
 }
 
 void testBustOnOneUnderDoubleOut()
@@ -83,7 +93,7 @@ void testBustOnOneUnderDoubleOut()
 
     engine.recordThrow(Dart(3, Ring::Single)); // 4 - 3 = 1 -> bust (double-out)
     expect(engine.getPlayers()[0].getScore() == 4, "leaving exactly 1 under double-out is a bust");
-    expect(engine.getCurrentPlayerIndex() == 1, "turn passes after a bust-on-one");
+    expect(engine.isTurnComplete(), "bust-on-one completes the turn");
 }
 
 void testCheckoutRequiresDoubleUnderDoubleOut()
@@ -94,7 +104,7 @@ void testCheckoutRequiresDoubleUnderDoubleOut()
     engine.recordThrow(Dart(20, Ring::Single)); // reaches 0, not a double -> bust
     expect(engine.getPlayers()[0].getScore() == 20, "reaching 0 without a double busts under double-out");
     expect(engine.getState() == GameState::InProgress, "game continues after a failed double-out checkout");
-    expect(engine.getCurrentPlayerIndex() == 1, "turn passes to Bob after the failed checkout");
+    expect(engine.isTurnBust(), "the failed checkout is a bust");
 }
 
 void testStraightOutCheckout()
@@ -228,11 +238,13 @@ void testUndoAcrossTurnBoundary()
 
     engine.recordThrow(Dart(1, Ring::Single));
     engine.recordThrow(Dart(1, Ring::Single));
-    engine.recordThrow(Dart(1, Ring::Single)); // 3rd dart -> turn passes to Bob
-    expect(engine.getCurrentPlayerIndex() == 1, "turn passed to Bob after 3 darts");
+    engine.recordThrow(Dart(1, Ring::Single)); // 3rd dart -> turn complete
+    engine.endTurn();
+    expect(engine.getCurrentPlayerIndex() == 1, "turn passed to Bob");
 
     engine.undoLastThrow(); // undo Alice's 3rd dart
     expect(engine.getCurrentPlayerIndex() == 0, "undo restores the turn to Alice");
+    expect(!engine.isTurnComplete(), "Alice's turn is open again after undoing her 3rd dart");
     expect(engine.getDartsThrownInCurrentTurn() == 2, "undo restores the dart count mid-turn");
     expect(engine.getPlayers()[0].getScore() == 499, "score reflects the first two darts only");
 }
@@ -266,11 +278,13 @@ void testBustMidTurnRevertsWholeTurn()
     engine.recordThrow(Dart(20, Ring::Single)); // 40 -> 20
     engine.recordThrow(Dart(19, Ring::Single)); // 20 -> 1 -> bust under double-out
     expect(engine.getPlayers()[0].getScore() == 40, "a bust voids the whole turn, not just the busting dart");
+    engine.endTurn();
     expect(engine.getCurrentPlayerIndex() == 1, "turn passes after a mid-turn bust");
 
     engine.undoLastThrow();
     expect(engine.getPlayers()[0].getScore() == 20, "undoing the busting dart restores the mid-turn score");
     expect(engine.getCurrentPlayerIndex() == 0, "undoing the bust gives the turn back");
+    expect(!engine.isTurnComplete() && !engine.isTurnBust(), "undoing the bust reopens the turn");
 
     engine.recordThrow(Dart(19, Ring::Single)); // bust again
     expect(engine.getPlayers()[0].getScore() == 40, "bust after undo still reverts to the turn's start score");
@@ -283,7 +297,8 @@ void testBustUsesCurrentTurnStartScore()
 
     engine.recordThrow(Dart(20, Ring::Single));
     engine.recordThrow(Dart(20, Ring::Single));
-    engine.recordThrow(Dart(20, Ring::Single)); // 100 -> 40, turn ends (solo: Alice again)
+    engine.recordThrow(Dart(20, Ring::Single)); // 100 -> 40, turn complete
+    engine.endTurn();                           // solo: Alice again
     engine.recordThrow(Dart(20, Ring::Single)); // 40 -> 20
     engine.recordThrow(Dart(20, Ring::Treble)); // 20 - 60 < 0 -> bust
     expect(engine.getPlayers()[0].getScore() == 40, "bust reverts to the start of the *current* turn, not the leg");
@@ -297,6 +312,7 @@ void testRecordThrowOutcome()
     engine.startGame({"Alice", "Bob"}, singleLegConfig(40));
     expect(engine.recordThrow(Dart(10, Ring::Single)) == ThrowOutcome::Scored, "normal throw reports Scored");
     expect(engine.recordThrow(Dart(20, Ring::Treble)) == ThrowOutcome::Bust, "overshooting reports Bust");
+    engine.endTurn();
     expect(engine.recordThrow(Dart(20, Ring::Double)) == ThrowOutcome::Checkout, "Bob's D20 from 40 reports Checkout");
     expect(engine.recordThrow(Dart(20, Ring::Single)) == ThrowOutcome::Ignored, "throws after the match ended are ignored");
 }
@@ -310,6 +326,25 @@ void testCanUndo()
     expect(engine.canUndo(), "a recorded throw can be undone");
     engine.undoLastThrow();
     expect(!engine.canUndo(), "undo stack is empty again after undoing the only throw");
+}
+
+void testEndTurnEarly()
+{
+    GameEngine engine;
+    expect(!engine.endTurn(), "endTurn without a game does nothing");
+
+    engine.startGame({"Alice", "Bob"}, singleLegConfig(501));
+    engine.recordThrow(Dart(20, Ring::Single));
+    expect(engine.endTurn(), "a turn can be ended before 3 darts");
+    expect(engine.getCurrentPlayerIndex() == 1, "Bob is up after ending Alice's turn early");
+    expect(engine.getPlayers()[0].getScore() == 481, "Alice keeps the darts she threw");
+
+    engine.recordThrow(Dart(10, Ring::Double)); // Bob 501 -> 481
+    engine.recordThrow(Dart(20, Ring::Double)); // 481 -> 441
+    engine.recordThrow(Dart(5, Ring::Single));  // 441 -> 436
+    engine.endTurn();
+    engine.recordThrow(Dart(20, Ring::Single));
+    expect(engine.getCurrentPlayerIndex() == 0 && engine.getPlayers()[0].getScore() == 461, "rotation wraps back to Alice");
 }
 
 void testCanFinishWithOneDart()
@@ -351,6 +386,7 @@ int main()
     testRecordThrowOutcome();
     testCanUndo();
     testCanFinishWithOneDart();
+    testEndTurnEarly();
 
     if (gFailures > 0) {
         std::cerr << gFailures << " test(s) failed.\n";
