@@ -24,6 +24,7 @@ DeviceController::DeviceController(SettingsController *settings, QObject *parent
     connect(&mDeviceManager, &device::DeviceManager::hitReceived, this, &DeviceController::onHitReceived);
     connect(&mDeviceManager, &device::DeviceManager::capabilitiesReceived, this, &DeviceController::onCapabilitiesReceived);
     connect(&mDeviceManager, &device::DeviceManager::deviceErrorReceived, this, &DeviceController::onDeviceErrorReceived);
+    connect(&mDeviceManager, &device::DeviceManager::takeoutReceived, this, &DeviceController::takeoutReceived);
 }
 
 DeviceController::~DeviceController()

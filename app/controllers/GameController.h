@@ -162,6 +162,12 @@ public slots:
     // event (darts pulled out) can be connected to it directly.
     void nextTurn();
 
+    // The board reports the darts were pulled out: ends the turn like
+    // nextTurn(), but only if at least one dart of this turn was detected.
+    // A takeout with nothing thrown yet (e.g. the previous player's darts
+    // pulled late) must not end the new player's turn with three misses.
+    void handleBoardTakeout();
+
 signals:
     // Any of the properties above may have changed.
     void gameChanged();

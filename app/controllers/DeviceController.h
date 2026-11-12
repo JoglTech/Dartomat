@@ -96,6 +96,10 @@ signals:
 
     void deviceErrorReceived(int code, const QString &message);
 
+    // The darts were pulled out of the board. main.cpp connects this to
+    // GameController::handleBoardTakeout().
+    void takeoutReceived();
+
 private slots:
     void onDeviceFound(const QBluetoothDeviceInfo &device);
     void onScanFinished();

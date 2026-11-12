@@ -97,6 +97,10 @@ std::optional<DeviceMessage> DartomatProtocol::decode(const std::string &line) c
         return DeviceMessage::heartbeat();
     }
 
+    if (command == "TAKEOUT") {
+        return DeviceMessage::takeout();
+    }
+
     if (command == "ERROR") {
         int code = 0;
         if (!(stream >> code)) {
@@ -144,6 +148,9 @@ std::string DartomatProtocol::encode(const DeviceMessage &message) const
 
     case DeviceMessageType::Error:
         return "ERROR " + std::to_string(message.getErrorCode()) + " " + message.getErrorMessage();
+
+    case DeviceMessageType::Takeout:
+        return "TAKEOUT";
     }
 
     return "";

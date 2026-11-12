@@ -14,7 +14,9 @@ enum class DeviceMessageType
     Hit,
     Capabilities,
     Heartbeat,
-    Error
+    Error,
+    // The darts were pulled out of the board -- the player's turn is over.
+    Takeout
 };
 
 // A decoded message to/from the physical dart-scoring device. Only the
@@ -31,6 +33,7 @@ public:
     static DeviceMessage capabilities(const DeviceCapabilities &capabilities);
     static DeviceMessage heartbeat();
     static DeviceMessage error(int code, std::string message);
+    static DeviceMessage takeout();
 
     DeviceMessageType getType() const;
 

@@ -138,6 +138,10 @@ void DeviceManager::handleLine(const std::string &line)
     case core::DeviceMessageType::Error:
         emit deviceErrorReceived(message->getErrorCode(), QString::fromStdString(message->getErrorMessage()));
         break;
+
+    case core::DeviceMessageType::Takeout:
+        emit takeoutReceived();
+        break;
     }
 }
 

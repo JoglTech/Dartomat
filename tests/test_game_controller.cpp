@@ -126,6 +126,34 @@ void testBustSignalAndNextPlayer()
            "undo goes back into Bob's turn, removing one filled-in miss");
 }
 
+void testBoardTakeout()
+{
+    Fixture f;
+    GameController controller(&f.db);
+    controller.startGame({ f.alice, f.bob }, 501, kDoubleOut, 1, 1);
+
+    controller.handleBoardTakeout();
+    expect(controller.getCurrentPlayerIndex() == 0, "a takeout before any dart of the turn is ignored");
+    expect(!controller.canUndo(), "the ignored takeout records nothing");
+
+    controller.recordHit(20, kTreble);
+    controller.recordHit(20, kTreble);
+    controller.recordHit(20, kTreble);
+    controller.recordHit(5, kSingle); // detected while pulling the darts
+    expect(controller.getPlayers()[0].toMap().value("score").toInt() == 321, "hits during the takeout don't count");
+
+    controller.handleBoardTakeout();
+    expect(controller.getCurrentPlayerIndex() == 1, "takeout after a complete turn passes to Bob");
+
+    controller.handleBoardTakeout(); // Alice's darts pulled late
+    expect(controller.getCurrentPlayerIndex() == 1, "a late takeout doesn't end Bob's untouched turn");
+
+    controller.recordHit(20, kSingle); // Bob: one detected dart, two bounced out
+    controller.handleBoardTakeout();
+    expect(controller.getCurrentPlayerIndex() == 0, "takeout after a partial turn ends it");
+    expect(controller.getPlayers()[1].toMap().value("score").toInt() == 481, "undetected darts count as misses");
+}
+
 void testConfirmThenSave()
 {
     Fixture f;
@@ -229,6 +257,7 @@ int main(int argc, char *argv[])
     testStartGameValidation();
     testInvalidAndIgnoredHits();
     testBustSignalAndNextPlayer();
+    testBoardTakeout();
     testConfirmThenSave();
     testMultiLegLogSurvivesLegReset();
     testAbandonDiscards();

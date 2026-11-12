@@ -40,6 +40,11 @@ DeviceMessage DeviceMessage::error(int code, std::string message)
     return deviceMessage;
 }
 
+DeviceMessage DeviceMessage::takeout()
+{
+    return DeviceMessage(DeviceMessageType::Takeout);
+}
+
 DeviceMessageType DeviceMessage::getType() const
 {
     return mType;

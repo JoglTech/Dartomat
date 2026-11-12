@@ -316,6 +316,14 @@ void GameController::nextTurn()
     emit gameChanged();
 }
 
+void GameController::handleBoardTakeout()
+{
+    if (mEngine.getDartsThrownInCurrentTurn() == 0) {
+        return;
+    }
+    nextTurn();
+}
+
 void GameController::startNextLeg()
 {
     const core::GameState state = mEngine.getState();

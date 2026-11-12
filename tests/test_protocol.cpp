@@ -120,6 +120,19 @@ void testEncodeDecodeRoundTripCapabilities()
     expect(decoded->getCapabilities().supportedRings.size() == 3, "round-tripped supported rings count matches");
 }
 
+void testTakeout()
+{
+    DartomatProtocol protocol;
+
+    const auto decoded = protocol.decode("TAKEOUT");
+    expect(decoded.has_value(), "TAKEOUT decodes");
+    expect(decoded && decoded->getType() == DeviceMessageType::Takeout, "decoded message is a Takeout");
+
+    expect(protocol.encode(DeviceMessage::takeout()) == "TAKEOUT", "Takeout encodes to TAKEOUT");
+    const auto roundTripped = protocol.decode(protocol.encode(DeviceMessage::takeout()));
+    expect(roundTripped && roundTripped->getType() == DeviceMessageType::Takeout, "Takeout round-trips");
+}
+
 void testEncodeDecodeRoundTripHeartbeat()
 {
     DartomatProtocol protocol;
@@ -156,6 +169,7 @@ int main()
     testEncodeDecodeRoundTripHit();
     testEncodeDecodeRoundTripCapabilities();
     testEncodeDecodeRoundTripHeartbeat();
+    testTakeout();
     testEncodeDecodeRoundTripError();
 
     if (gFailures > 0) {

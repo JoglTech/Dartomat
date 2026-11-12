@@ -53,6 +53,8 @@ int main(int argc, char *argv[])
     // Board hits go straight into the game -- no QML involvement.
     QObject::connect(&deviceController, &app::DeviceController::hitReceived,
                      &gameController, &app::GameController::recordHit);
+    QObject::connect(&deviceController, &app::DeviceController::takeoutReceived,
+                     &gameController, &app::GameController::handleBoardTakeout);
 
     QObject::connect(&gameController, &app::GameController::gameStarted,
                      &settingsController, &app::SettingsController::setLastPlayerIds);

@@ -17,6 +17,10 @@ namespace dartomat::core {
 //   CAPABILITIES <id> <fw> <proto> <model> <battery%> <RING,RING,...>
 //   HEARTBEAT                                             either direction
 //   ERROR <code> <message text>                           device -> app
+//   TAKEOUT                                               device -> app
+//
+// TAKEOUT means the darts were pulled out of the board; the app takes it
+// as "turn over" (GameController::handleBoardTakeout()).
 //
 // RING is one of MISS/SINGLE/DOUBLE/TREBLE/OUTER_BULL/INNER_BULL.
 class DartomatProtocol

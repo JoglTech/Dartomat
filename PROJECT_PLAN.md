@@ -27,7 +27,7 @@ depends on all three.
 - **GameState**: expanded now to cover leg/set/match completion (see task below), not just Not Started/In Progress/Finished.
 - **Bust rule**: derived from the checkout rule — bust (turn's score change discarded, turn passes) when the resulting score is `< 0`, or `== 0` on a dart that doesn't satisfy the active checkout rule (e.g. not a double, when double-out is active), or (double-out only) `== 1` since no possible finish remains.
 - **Bullseye**: inner bull (50) counts as a valid "double" for double-out checkout purposes.
-- **Turn hand-over is explicit** (changed 2026-11-12, after Phase 7): after the 3rd dart or a bust the turn is only marked *complete*. `GameEngine::endTurn()` / `GameController::nextTurn()` passes it on, via the "Next" button now and later via a board event such as "darts pulled out". Hits that arrive while the turn is complete are ignored, so a board detecting something while the darts are being pulled can't score for anyone. "Next" before the 3rd dart records the remaining darts as misses.
+- **Turn hand-over is explicit** (changed 2026-11-12, after Phase 7): after the 3rd dart or a bust the turn is only marked *complete*. `GameEngine::endTurn()` / `GameController::nextTurn()` passes it on, via the "Next" button now and later via a board event such as "darts pulled out". Hits that arrive while the turn is complete are ignored, so a board detecting something while the darts are being pulled can't score for anyone. "Next" before the 3rd dart records the remaining darts as misses. The board's `TAKEOUT` message is wired to `GameController::handleBoardTakeout()`, which acts like "Next" but is ignored while no dart of the current turn was detected yet (a late takeout of the previous player's darts must not end the new turn with three misses).
 
 ### Tasks
 
@@ -87,9 +87,10 @@ depends on all three.
   CAPABILITIES <id> <fw> <proto> <model> <battery%> <RING,RING,...>
   HEARTBEAT                                                   either direction
   ERROR <code> <message text>                                 device -> app
+  TAKEOUT                                                     device -> app
   ```
   `RING` is one of `MISS`/`SINGLE`/`DOUBLE`/`TREBLE`/`OUTER_BULL`/`INNER_BULL` (the wire-format token for `core::Ring`).
-- **Message types**: `Hit`, `Capabilities`, `Heartbeat`, `Error`. No separate "connection" message — the first `CAPABILITIES` message received after connecting doubles as the handshake, keeping this to one fewer type.
+- **Message types**: `Hit`, `Capabilities`, `Heartbeat`, `Error`, `Takeout` (added 2026-11-12: darts pulled out of the board = turn over, see the explicit turn hand-over in Phase 1). No separate "connection" message — the first `CAPABILITIES` message received after connecting doubles as the handshake, keeping this to one fewer type.
 - **Direction**: receive-only in practice for this phase — nothing sends app → device commands yet. `DartomatProtocol::encode()` is still fully implemented (not a stub) so the format round-trips and is properly testable, and so `DeviceManager` (Phase 4) has a real hook once an actual command is needed.
 - **DeviceCapabilities fields**: device id, firmware version, protocol version, board model, battery percent, and which `Ring` types the device can actually distinguish.
 - **Parse failure vs. device error**: `DartomatProtocol::decode()` returns `std::optional<DeviceMessage>` — `std::nullopt` for a line that can't be parsed at all (garbled/corrupted/unknown), matching `Score`'s optional-result pattern from Phase 2. A well-formed `ERROR` line from the device is a *successful* decode into a `DeviceMessage` of type `Error`.

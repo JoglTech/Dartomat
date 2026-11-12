@@ -57,6 +57,9 @@ signals:
     // to get a trustworthy core::Dart before handing it to GameEngine.
     void hitReceived(int sector, dartomat::core::Ring ring);
 
+    // The darts were pulled out of the board (turn over).
+    void takeoutReceived();
+
     void capabilitiesReceived(const dartomat::core::DeviceCapabilities &capabilities);
     void deviceErrorReceived(int code, const QString &message);
 
