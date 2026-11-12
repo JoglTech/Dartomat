@@ -1,6 +1,7 @@
 #include <QDebug>
 #include <QDir>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QStandardPaths>
@@ -19,6 +20,10 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
     app.setApplicationName("Dartomat");
     app.setOrganizationName("Dartomat");
+    app.setApplicationDisplayName("Dartomat");
+    app.setApplicationVersion(DARTOMAT_VERSION);
+    // Window/taskbar icon on Windows and Linux; macOS takes the bundle's .icns.
+    app.setWindowIcon(QIcon(":/icons/dartomat-256.png"));
 
     // Basic is the one Qt Quick Controls style that fully follows the
     // app's own palette (Main.qml), so light/dark theming works the same

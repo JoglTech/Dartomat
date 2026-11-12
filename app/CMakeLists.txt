@@ -4,8 +4,13 @@ qt_standard_project_setup(REQUIRES 6.5)
 
 qt_policy(SET QTP0004 NEW)
 
+# macOS app icon: copied into the bundle's Resources folder.
+set(DARTOMAT_ICNS ${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/dartomat.icns)
+set_source_files_properties(${DARTOMAT_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+
 qt_add_executable(Dartomat
     main.cpp
+    ${DARTOMAT_ICNS}
     controllers/GameController.cpp
     controllers/GameController.h
     controllers/DeviceController.cpp
@@ -24,13 +29,27 @@ qt_add_executable(Dartomat
 # see the comment there.
 set(MACOSX_BUNDLE_BUNDLE_NAME "Dartomat")
 set(MACOSX_BUNDLE_GUI_IDENTIFIER "org.dartomat.app")
-set(MACOSX_BUNDLE_BUNDLE_VERSION "0.1.0")
-set(MACOSX_BUNDLE_SHORT_VERSION_STRING "0.1.0")
+set(MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
+set(MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+set(MACOSX_BUNDLE_ICON_FILE "dartomat.icns")
+set(MACOSX_BUNDLE_COPYRIGHT "© 2026 Jakob Hinterleitner")
 
 set_target_properties(Dartomat PROPERTIES
     WIN32_EXECUTABLE TRUE
     MACOSX_BUNDLE TRUE
     MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in
+)
+
+# The version shown in the app (Settings) and reported to the OS comes from
+# project(VERSION) in the top-level CMakeLists.txt -- the single place to
+# bump it.
+target_compile_definitions(Dartomat PRIVATE DARTOMAT_VERSION="${PROJECT_VERSION}")
+
+# Window/taskbar icon for Windows and Linux (macOS uses the .icns above).
+qt_add_resources(Dartomat "app_icons"
+    PREFIX "/icons"
+    BASE resources/icons
+    FILES resources/icons/dartomat-256.png
 )
 
 target_include_directories(Dartomat PRIVATE

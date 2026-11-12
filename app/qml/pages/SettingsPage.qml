@@ -199,6 +199,16 @@ Page {
                     onClicked: SettingsController.resetToDefaults()
                 }
             }
+
+            // --- About ----------------------------------------------------
+            Label {
+                Layout.fillWidth: true
+                Layout.columnSpan: grid.columns
+                horizontalAlignment: Text.AlignHCenter
+                text: qsTr("%1 %2").arg(Qt.application.name).arg(Qt.application.version)
+                color: Theme.colors.textMuted
+                font.pixelSize: Theme.fonts.sizeSmall
+            }
         }
     }
 }
