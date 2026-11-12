@@ -255,4 +255,3 @@ depends on all three.
 - Keep Core Qt-free — if a Core class starts wanting Qt (signals/slots, containers), that logic belongs in a controller instead.
 - Add new dependencies only at the phase that actually needs them (Bluetooth in Phase 4, a DB library in Phase 5) — don't pull them in early.
 - Follow the existing conventions: `.h` headers, camelCase variables, `m`-prefixed members, `#ifndef` include guards.
- 
