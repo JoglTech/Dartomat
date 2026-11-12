@@ -5,6 +5,7 @@
 #include <QVariantMap>
 
 #include "app/controllers/SettingsController.h"
+#include "device/BluetoothManager.h"
 
 namespace dartomat::app {
 
@@ -12,7 +13,8 @@ DeviceController *DeviceController::sInstance = nullptr;
 
 DeviceController::DeviceController(SettingsController *settings, QObject *parent)
     : QObject(parent)
-    , mDeviceManager()
+    , mSimulator(new device::SimulatedBoard)
+    , mDeviceManager({ new device::BluetoothManager, mSimulator })
     , mSettings(settings)
     , mScanning(false)
     , mAutoConnectPending(false)
@@ -24,6 +26,24 @@ DeviceController::DeviceController(SettingsController *settings, QObject *parent
     connect(&mDeviceManager, &device::DeviceManager::hitReceived, this, &DeviceController::onHitReceived);
     connect(&mDeviceManager, &device::DeviceManager::capabilitiesReceived, this, &DeviceController::onCapabilitiesReceived);
     connect(&mDeviceManager, &device::DeviceManager::deviceErrorReceived, this, &DeviceController::onDeviceErrorReceived);
+
+    if (mSettings) {
+        mSimulator->setEnabled(mSettings->getBoardSimulatorEnabled());
+        connect(mSettings, &SettingsController::boardSimulatorEnabledChanged, this, [this] {
+            const bool enabled = mSettings->getBoardSimulatorEnabled();
+            mSimulator->setEnabled(enabled);
+            if (!enabled && isSimulatorConnected()) {
+                disconnectFromDevice();
+            }
+            // Drop it from the last search results too.
+            for (qsizetype i = mDevices.size() - 1; i >= 0; --i) {
+                if (!enabled && device::SimulatedBoard::isSimulator(mDevices.at(i))) {
+                    mDevices.removeAt(i);
+                    emit devicesChanged();
+                }
+            }
+        });
+    }
     connect(&mDeviceManager, &device::DeviceManager::takeoutReceived, this, &DeviceController::takeoutReceived);
 }
 
@@ -62,7 +82,7 @@ QVariantList DeviceController::getDevices() const
     devices.reserve(mDevices.size());
     for (const auto &device : mDevices) {
         devices.append(QVariantMap {
-            { QStringLiteral("id"), deviceIdOf(device) },
+            { QStringLiteral("id"), device::DeviceManager::deviceIdOf(device) },
             { QStringLiteral("name"), device.name() },
         });
     }
@@ -92,6 +112,34 @@ int DeviceController::getBatteryPercent() const
 QString DeviceController::getLastError() const
 {
     return mLastError;
+}
+
+bool DeviceController::isSimulatorConnected() const
+{
+    return mDeviceManager.getConnectionState() == device::DeviceConnectionState::Connected
+        && device::SimulatedBoard::isSimulator(mDeviceManager.getCurrentDevice());
+}
+
+void DeviceController::simulateHit(int sector, int ring)
+{
+    if (!isSimulatorConnected() || ring < static_cast<int>(core::Ring::Miss) || ring > static_cast<int>(core::Ring::InnerBull)) {
+        return;
+    }
+    mSimulator->simulateHit(sector, static_cast<core::Ring>(ring));
+}
+
+void DeviceController::simulateTakeout()
+{
+    if (isSimulatorConnected()) {
+        mSimulator->simulateTakeout();
+    }
+}
+
+void DeviceController::simulateConnectionLoss(int unreachableMs)
+{
+    if (isSimulatorConnected()) {
+        mSimulator->simulateConnectionLoss(unreachableMs);
+    }
 }
 
 void DeviceController::startAutoConnect()
@@ -147,15 +195,14 @@ void DeviceController::connectTo(const QBluetoothDeviceInfo &device)
         stopScan();
     }
     setLastError(QString());
-    mConnectingDevice = device;
     mDeviceManager.connectToDevice(device);
 }
 
 void DeviceController::onDeviceFound(const QBluetoothDeviceInfo &device)
 {
-    const QString id = deviceIdOf(device);
+    const QString id = device::DeviceManager::deviceIdOf(device);
     for (const auto &known : mDevices) {
-        if (deviceIdOf(known) == id) {
+        if (device::DeviceManager::deviceIdOf(known) == id) {
             return;
         }
     }
@@ -177,9 +224,9 @@ void DeviceController::onScanFinished()
 void DeviceController::onConnectionStateChanged(device::DeviceConnectionState state)
 {
     if (state == device::DeviceConnectionState::Connected) {
-        mDeviceName = mConnectingDevice.name();
+        mDeviceName = mDeviceManager.getCurrentDevice().name();
         if (mSettings) {
-            mSettings->setLastDeviceId(deviceIdOf(mConnectingDevice));
+            mSettings->setLastDeviceId(device::DeviceManager::deviceIdOf(mDeviceManager.getCurrentDevice()));
         }
         emit deviceInfoChanged();
     } else if (state == device::DeviceConnectionState::Disconnected) {
@@ -212,15 +259,6 @@ void DeviceController::onDeviceErrorReceived(int code, const QString &message)
 {
     setLastError(message);
     emit deviceErrorReceived(code, message);
-}
-
-QString DeviceController::deviceIdOf(const QBluetoothDeviceInfo &device)
-{
-    // macOS/iOS never expose BLE MAC addresses -- only a per-host UUID.
-    if (!device.deviceUuid().isNull()) {
-        return device.deviceUuid().toString();
-    }
-    return device.address().toString();
 }
 
 void DeviceController::setScanning(bool scanning)

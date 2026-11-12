@@ -28,3 +28,20 @@ add_executable(test_game_controller
 set_target_properties(test_game_controller PROPERTIES AUTOMOC ON)
 target_link_libraries(test_game_controller PRIVATE DartomatStorage Qt6::Core Qt6::Qml)
 add_test(NAME test_game_controller COMMAND test_game_controller)
+
+# DeviceManager with the simulated board only -- no Bluetooth hardware or
+# OS permissions involved.
+add_executable(test_device_manager test_device_manager.cpp TestWait.h)
+target_link_libraries(test_device_manager PRIVATE DartomatDevice Qt6::Core)
+add_test(NAME test_device_manager COMMAND test_device_manager)
+
+# Board -> device -> game -> storage, wired like app/main.cpp.
+add_executable(test_end_to_end
+    test_end_to_end.cpp
+    TestWait.h
+    ${CMAKE_SOURCE_DIR}/app/controllers/GameController.cpp
+    ${CMAKE_SOURCE_DIR}/app/controllers/GameController.h
+)
+set_target_properties(test_end_to_end PROPERTIES AUTOMOC ON)
+target_link_libraries(test_end_to_end PRIVATE DartomatDevice DartomatStorage Qt6::Core Qt6::Qml)
+add_test(NAME test_end_to_end COMMAND test_end_to_end)

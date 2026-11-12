@@ -1,47 +1,84 @@
 #include "device/DeviceManager.h"
 
+#include <QBluetoothAddress>
+#include <QBluetoothUuid>
+
 #include "core/protocol/DeviceMessage.h"
 
 namespace dartomat::device {
 
-DeviceManager::DeviceManager(QObject *parent)
+DeviceManager::DeviceManager(const QList<DeviceTransport *> &transports, QObject *parent)
     : QObject(parent)
-    , mBluetoothManager()
+    , mTransports(transports)
+    , mActiveTransport(nullptr)
+    , mPendingScans(0)
     , mProtocol()
     , mState(DeviceConnectionState::Disconnected)
     , mAutoReconnectEnabled(false)
     , mReconnectTimer(new QTimer(this))
 {
+    Q_ASSERT(!mTransports.isEmpty());
     mReconnectTimer->setSingleShot(true);
-
-    connect(&mBluetoothManager, &BluetoothManager::deviceFound, this, &DeviceManager::deviceFound);
-    connect(&mBluetoothManager, &BluetoothManager::scanFinished, this, &DeviceManager::scanFinished);
-    connect(&mBluetoothManager, &BluetoothManager::connected, this, &DeviceManager::onBluetoothConnected);
-    connect(&mBluetoothManager, &BluetoothManager::disconnected, this, &DeviceManager::onBluetoothDisconnected);
-    connect(&mBluetoothManager, &BluetoothManager::dataReceived, this, &DeviceManager::onDataReceived);
     connect(mReconnectTimer, &QTimer::timeout, this, &DeviceManager::onReconnectTimerTimeout);
+
+    for (DeviceTransport *transport : mTransports) {
+        transport->setParent(this);
+
+        connect(transport, &DeviceTransport::deviceFound, this, [this, transport](const QBluetoothDeviceInfo &device) {
+            mTransportByDeviceId.insert(deviceIdOf(device), transport);
+            emit deviceFound(device);
+        });
+        connect(transport, &DeviceTransport::scanFinished, this, [this] {
+            // One scan runs per transport; report "finished" once all are.
+            if (mPendingScans > 0 && --mPendingScans == 0) {
+                emit scanFinished();
+            }
+        });
+        connect(transport, &DeviceTransport::connected, this, [this, transport] { onTransportConnected(transport); });
+        connect(transport, &DeviceTransport::disconnected, this, [this, transport] { onTransportDisconnected(transport); });
+        connect(transport, &DeviceTransport::dataReceived, this, [this, transport](const QByteArray &data) {
+            onDataReceived(transport, data);
+        });
+    }
 }
 
 DeviceManager::~DeviceManager() = default;
 
 void DeviceManager::startScan()
 {
-    mBluetoothManager.startScan();
+    mPendingScans = static_cast<int>(mTransports.size());
+    for (DeviceTransport *transport : mTransports) {
+        transport->startScan();
+    }
 }
 
 void DeviceManager::stopScan()
 {
-    mBluetoothManager.stopScan();
+    mPendingScans = 0;
+    for (DeviceTransport *transport : mTransports) {
+        transport->stopScan();
+    }
 }
 
 void DeviceManager::connectToDevice(const QBluetoothDeviceInfo &device)
 {
+    // Unknown devices (not found by a scan in this session) go to the
+    // first transport, i.e. real Bluetooth.
+    DeviceTransport *transport = mTransportByDeviceId.value(deviceIdOf(device), mTransports.first());
+    if (mActiveTransport && mActiveTransport != transport) {
+        DeviceTransport *previous = mActiveTransport;
+        mActiveTransport = nullptr; // so its disconnected() isn't taken for a drop
+        previous->disconnectFromDevice();
+    }
+
+    mActiveTransport = transport;
     mLastDevice = device;
     mAutoReconnectEnabled = true;
     mReconnectTimer->stop();
+    mReceiveBuffer.clear();
 
     setConnectionState(DeviceConnectionState::Connecting);
-    mBluetoothManager.connectToDevice(device);
+    transport->connectToDevice(device);
 }
 
 void DeviceManager::disconnectFromDevice()
@@ -49,7 +86,9 @@ void DeviceManager::disconnectFromDevice()
     mAutoReconnectEnabled = false;
     mReconnectTimer->stop();
 
-    mBluetoothManager.disconnectFromDevice();
+    if (mActiveTransport) {
+        mActiveTransport->disconnectFromDevice();
+    }
     setConnectionState(DeviceConnectionState::Disconnected);
 }
 
@@ -58,14 +97,35 @@ DeviceConnectionState DeviceManager::getConnectionState() const
     return mState;
 }
 
-void DeviceManager::onBluetoothConnected()
+const QBluetoothDeviceInfo &DeviceManager::getCurrentDevice() const
 {
+    return mLastDevice;
+}
+
+QString DeviceManager::deviceIdOf(const QBluetoothDeviceInfo &device)
+{
+    if (!device.deviceUuid().isNull()) {
+        return device.deviceUuid().toString();
+    }
+    return device.address().toString();
+}
+
+void DeviceManager::onTransportConnected(DeviceTransport *transport)
+{
+    if (transport != mActiveTransport) {
+        return;
+    }
     mReconnectTimer->stop();
+    // A partial line from before a drop must not be glued to new data.
+    mReceiveBuffer.clear();
     setConnectionState(DeviceConnectionState::Connected);
 }
 
-void DeviceManager::onBluetoothDisconnected()
+void DeviceManager::onTransportDisconnected(DeviceTransport *transport)
 {
+    if (transport != mActiveTransport) {
+        return;
+    }
     setConnectionState(DeviceConnectionState::Disconnected);
 
     if (mAutoReconnectEnabled) {
@@ -75,16 +135,19 @@ void DeviceManager::onBluetoothDisconnected()
 
 void DeviceManager::onReconnectTimerTimeout()
 {
-    if (!mAutoReconnectEnabled || !mLastDevice.isValid()) {
+    if (!mAutoReconnectEnabled || !mLastDevice.isValid() || !mActiveTransport) {
         return;
     }
 
     setConnectionState(DeviceConnectionState::Connecting);
-    mBluetoothManager.connectToDevice(mLastDevice);
+    mActiveTransport->connectToDevice(mLastDevice);
 }
 
-void DeviceManager::onDataReceived(const QByteArray &data)
+void DeviceManager::onDataReceived(DeviceTransport *transport, const QByteArray &data)
 {
+    if (transport != mActiveTransport) {
+        return;
+    }
     mReceiveBuffer.append(data);
 
     int newlineIndex = mReceiveBuffer.indexOf('\n');

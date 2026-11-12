@@ -17,6 +17,7 @@ const QString kSetsToWinMatch = QStringLiteral("game/defaultSetsToWinMatch");
 const QString kLastPlayerIds = QStringLiteral("game/lastPlayerIds");
 const QString kAutoConnect = QStringLiteral("device/autoConnect");
 const QString kLastDeviceId = QStringLiteral("device/lastDeviceId");
+const QString kBoardSimulator = QStringLiteral("device/boardSimulatorEnabled");
 const QString kTheme = QStringLiteral("ui/theme");
 
 constexpr int kDefaultStartingScore = 501;
@@ -171,6 +172,20 @@ void SettingsController::setLastDeviceId(const QString &deviceId)
     }
     mSettings.setValue(kLastDeviceId, deviceId);
     emit lastDeviceIdChanged();
+}
+
+bool SettingsController::getBoardSimulatorEnabled() const
+{
+    return mSettings.value(kBoardSimulator, false).toBool();
+}
+
+void SettingsController::setBoardSimulatorEnabled(bool enabled)
+{
+    if (enabled == getBoardSimulatorEnabled()) {
+        return;
+    }
+    mSettings.setValue(kBoardSimulator, enabled);
+    emit boardSimulatorEnabledChanged();
 }
 
 SettingsController::Theme SettingsController::getTheme() const

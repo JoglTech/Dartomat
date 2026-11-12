@@ -17,7 +17,7 @@ const QBluetoothUuid kNotifyCharacteristicUuid(QStringLiteral("{6E400003-B5A3-F3
 } // namespace
 
 BluetoothManager::BluetoothManager(QObject *parent)
-    : QObject(parent)
+    : DeviceTransport(parent)
     , mDiscoveryAgent(nullptr)
     , mController(nullptr)
     , mUartService(nullptr)

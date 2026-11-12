@@ -243,11 +243,19 @@ depends on all three.
 
 ## Phase 8 — Testing & Polish
 
-- [ ] Expand `tests/` further if new testable units emerge (`test_scoring`, `test_storage` and `test_game_controller` already exist, from Phases 2, 5 and 6)
-- [ ] Manual end-to-end test: fake/mock device input → full game playthrough → stats saved
-- [ ] Error handling pass: device disconnects mid-game, invalid throws, empty player list, etc.
+- [x] Expand `tests/` further if new testable units emerge — added `test_device_manager` and `test_end_to_end` (see below)
+- [x] End-to-end test: fake/mock device input → full game playthrough → stats saved — automated in `test_end_to_end`, and manually via the board simulator in the app
+- [ ] Error handling pass: device disconnects mid-game, invalid throws, empty player list, etc. — partly done: invalid hits are rejected with a notice, an empty line-up can't start, a dropped board shows "connection lost – reconnecting…" and auto-reconnects while manual entry keeps working. Still open: anything beyond that, after testing with real hardware
 - [ ] App icon, window title/metadata cleanup
 - [ ] Decide packaging/deployment approach (macOS `.app` bundling, `windeployqt`/`macdeployqt`, etc.)
+
+### Implementation notes
+
+- **Board simulator**: `device/SimulatedBoard` is a second transport next to `BluetoothManager`; both implement the new `device/DeviceTransport` interface. `DeviceManager` now takes a list of transports, scans all of them, and connects through whichever one found the device. The simulator advertises as "Dartomat Simulator" (only while `SettingsController.boardSimulatorEnabled`, a developer switch in Settings). It sends the `CAPABILITIES` handshake on connect, encodes everything with `DartomatProtocol`, and delivers it in 20-byte chunks like BLE notifications. It can also simulate going out of range for a while.
+- **In the app**: while the simulator is connected, darts entered on the game page go to `DeviceController.simulateHit()` instead of straight to the game, so they take the real device path. Extra buttons "Pull darts" (`TAKEOUT`) and "Drop connection" (5 s out of range) appear.
+- **Fix found by the new tests' design**: `DeviceManager` now clears its receive buffer on (re)connect, so half a line from before a drop can't be glued to new data.
+- **`test_device_manager`** covers scan, connect plus handshake, dispatch of every message type, line reassembly (split lines, CRLF, several lines per chunk, garbage), the stale-half-line case, reconnect after an out-of-range period, and no reconnect after an explicit disconnect. It takes ~15 s because it waits through real reconnect intervals. Helper: `tests/TestWait.h`.
+- **`test_end_to_end`** plays a whole match through the simulated board, wired like `main.cpp`: an invalid hit, a bounce-out filled in by takeout, hits while pulling darts, a bust, the checkout, takeout not confirming the result, then confirmation and the saved history and stats.
 
 ---
 

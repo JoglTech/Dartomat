@@ -38,6 +38,9 @@ class SettingsController : public QObject
     Q_PROPERTY(bool autoConnectDevice READ getAutoConnectDevice WRITE setAutoConnectDevice NOTIFY autoConnectDeviceChanged)
     Q_PROPERTY(QString lastDeviceId READ getLastDeviceId WRITE setLastDeviceId NOTIFY lastDeviceIdChanged)
 
+    // Developer option: offer the simulated board in the board search.
+    Q_PROPERTY(bool boardSimulatorEnabled READ getBoardSimulatorEnabled WRITE setBoardSimulatorEnabled NOTIFY boardSimulatorEnabledChanged)
+
     Q_PROPERTY(Theme theme READ getTheme WRITE setTheme NOTIFY themeChanged)
 
 public:
@@ -84,6 +87,9 @@ public:
     QString getLastDeviceId() const;
     void setLastDeviceId(const QString &deviceId);
 
+    bool getBoardSimulatorEnabled() const;
+    void setBoardSimulatorEnabled(bool enabled);
+
     Theme getTheme() const;
     void setTheme(Theme theme);
 
@@ -97,6 +103,7 @@ signals:
     void lastPlayerIdsChanged();
     void autoConnectDeviceChanged();
     void lastDeviceIdChanged();
+    void boardSimulatorEnabledChanged();
     void themeChanged();
 
 private:

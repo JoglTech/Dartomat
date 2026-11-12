@@ -9,6 +9,7 @@
 #include <QtQmlIntegration/qqmlintegration.h>
 
 #include "device/DeviceManager.h"
+#include "device/SimulatedBoard.h"
 
 class QQmlEngine;
 class QJSEngine;
@@ -49,6 +50,10 @@ class DeviceController : public QObject
 
     Q_PROPERTY(QString lastError READ getLastError NOTIFY lastErrorChanged)
 
+    // Connected to the simulated board (SettingsController.boardSimulatorEnabled):
+    // the game page then routes manual input through simulate*() instead.
+    Q_PROPERTY(bool simulatorConnected READ isSimulatorConnected NOTIFY connectionStateChanged)
+
 public:
     // Mirrors device::DeviceConnectionState for QML.
     enum class ConnectionState
@@ -73,6 +78,7 @@ public:
     QString getFirmwareVersion() const;
     int getBatteryPercent() const;
     QString getLastError() const;
+    bool isSimulatorConnected() const;
 
     // Call once after construction (main.cpp does): starts a scan if
     // auto-connect is on and a previous device is remembered.
@@ -82,6 +88,13 @@ public:
     Q_INVOKABLE void stopScan();
     Q_INVOKABLE void connectToDevice(int deviceIndex);
     Q_INVOKABLE void disconnectFromDevice();
+
+    // Simulated board only (no-ops otherwise): what the board "detects".
+    // `ring` is a GameController.Ring value.
+    Q_INVOKABLE void simulateHit(int sector, int ring);
+    Q_INVOKABLE void simulateTakeout();
+    // Board goes out of range for `unreachableMs`; auto-reconnect follows.
+    Q_INVOKABLE void simulateConnectionLoss(int unreachableMs);
 
 signals:
     void connectionStateChanged();
@@ -109,11 +122,11 @@ private slots:
     void onDeviceErrorReceived(int code, const QString &message);
 
 private:
-    static QString deviceIdOf(const QBluetoothDeviceInfo &device);
     void setScanning(bool scanning);
     void setLastError(const QString &error);
     void connectTo(const QBluetoothDeviceInfo &device);
 
+    device::SimulatedBoard *mSimulator; // owned by mDeviceManager
     device::DeviceManager mDeviceManager;
     SettingsController *mSettings;
 
@@ -121,7 +134,6 @@ private:
     bool mAutoConnectPending;
     QList<QBluetoothDeviceInfo> mDevices;
 
-    QBluetoothDeviceInfo mConnectingDevice;
     QString mDeviceName;
     QString mBoardModel;
     QString mFirmwareVersion;

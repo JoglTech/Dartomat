@@ -7,6 +7,9 @@ add_library(DartomatDevice STATIC
     DeviceManager.h
     BluetoothManager.cpp
     BluetoothManager.h
+    DeviceTransport.h
+    SimulatedBoard.cpp
+    SimulatedBoard.h
 )
 
 target_include_directories(DartomatDevice PUBLIC

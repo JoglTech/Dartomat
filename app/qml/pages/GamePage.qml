@@ -25,6 +25,15 @@ Page {
     // 0 = dartboard, 1 = keypad
     property int inputMode: 0
 
+    // Manual input goes through the simulated board while it's connected,
+    // so it travels the real device path (protocol, reassembly, takeout).
+    function enterDart(sector, ring) {
+        if (DeviceController.simulatorConnected)
+            DeviceController.simulateHit(sector, ring)
+        else
+            GameController.recordHit(sector, ring)
+    }
+
     function playerName(index) {
         return index >= 0 && index < players.length ? players[index].name : ""
     }
@@ -162,11 +171,41 @@ Page {
                 Dartboard {
                     interactive: root.acceptsDarts
                     markers: GameController.currentTurnDarts
-                    onHit: (sector, ring) => GameController.recordHit(sector, ring)
+                    onHit: (sector, ring) => root.enterDart(sector, ring)
                 }
                 Keypad {
                     interactive: root.acceptsDarts
-                    onHit: (sector, ring) => GameController.recordHit(sector, ring)
+                    onHit: (sector, ring) => root.enterDart(sector, ring)
+                }
+            }
+
+            // Board simulator controls (only while it's connected).
+            RowLayout {
+                Layout.fillWidth: true
+                visible: DeviceController.simulatorConnected
+                spacing: 6
+                Label {
+                    text: qsTr("Simulator")
+                    color: Theme.colors.textMuted
+                    font.pixelSize: Theme.fonts.sizeSmall
+                    font.bold: true
+                }
+                AppButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    kind: AppButton.Flat
+                    text: qsTr("Pull darts")
+                    font.pixelSize: Theme.fonts.sizeSmall
+                    onClicked: DeviceController.simulateTakeout()
+                }
+                AppButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    kind: AppButton.Flat
+                    text: qsTr("Drop connection")
+                    font.pixelSize: Theme.fonts.sizeSmall
+                    // Out of range for 5 s: the first reconnect attempt fails.
+                    onClicked: DeviceController.simulateConnectionLoss(5000)
                 }
             }
 
@@ -186,7 +225,7 @@ Page {
                     visible: root.inputMode === 0 // the keypad has its own
                     text: qsTr("Miss")
                     enabled: root.acceptsDarts
-                    onClicked: GameController.recordHit(0, GameController.Ring.Miss)
+                    onClicked: root.enterDart(0, GameController.Ring.Miss)
                 }
                 // Passes the turn on. Before the turn is complete it counts
                 // the remaining darts as misses (bounce-outs etc.).
@@ -265,8 +304,21 @@ Page {
 
     Connections {
         target: DeviceController
+        // Remembered to tell a lost connection from one that never existed.
+        property int previousState: DeviceController.connectionState
+
         function onDeviceErrorReceived(code, message) {
             toast.show(qsTr("Board: %1").arg(message), Theme.colors.danger)
+        }
+        function onConnectionStateChanged() {
+            const state = DeviceController.connectionState
+            if (previousState === DeviceController.ConnectionState.Connected
+                    && state !== DeviceController.ConnectionState.Connected)
+                toast.show(qsTr("Board connection lost – reconnecting…"), Theme.colors.danger)
+            else if (previousState !== DeviceController.ConnectionState.Connected
+                     && state === DeviceController.ConnectionState.Connected)
+                toast.show(qsTr("Board connected"), Qt.darker(Theme.colors.success, 1.2))
+            previousState = state
         }
     }
 

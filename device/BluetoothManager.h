@@ -10,17 +10,18 @@
 #include <QObject>
 #include <QString>
 
+#include "device/DeviceTransport.h"
+
 namespace dartomat::device {
 
-// Low-level BLE transport: scans for and connects to a device advertising
-// the Dartomat UART service (Nordic UART Service UUIDs) and exchanges raw
-// bytes with it. Knows nothing about the Dartomat wire protocol -- that's
-// DeviceManager's job.
+// BLE transport: scans for and connects to a device advertising the
+// Dartomat UART service (Nordic UART Service UUIDs) and exchanges raw
+// bytes with it. See DeviceTransport for the contract.
 //
-// Contract: any error this cannot recover from also results in a
-// disconnected() emission, so callers only need to react to
-// connected()/disconnected() to know whether the transport is usable.
-class BluetoothManager : public QObject
+// connected() is emitted once the UART characteristics are discovered and
+// notifications are enabled, not merely once the BLE link is up. Scan
+// results are filtered by the UART service UUID (see the .cpp).
+class BluetoothManager : public DeviceTransport
 {
     Q_OBJECT
 
@@ -28,29 +29,14 @@ public:
     explicit BluetoothManager(QObject *parent = nullptr);
     ~BluetoothManager() override;
 
-    void startScan();
-    void stopScan();
+    void startScan() override;
+    void stopScan() override;
 
-    void connectToDevice(const QBluetoothDeviceInfo &device);
-    void disconnectFromDevice();
-    bool isConnected() const;
+    void connectToDevice(const QBluetoothDeviceInfo &device) override;
+    void disconnectFromDevice() override;
+    bool isConnected() const override;
 
-    // Sends raw bytes to the device. Returns false if not connected/ready.
-    bool sendData(const QByteArray &data);
-
-signals:
-    // Emitted once per matching device found during a scan (filtered by
-    // the UART service UUID -- see the .cpp).
-    void deviceFound(const QBluetoothDeviceInfo &device);
-    void scanFinished();
-
-    // Emitted once the UART characteristics are discovered and
-    // notifications are enabled, not merely once the BLE link is up.
-    void connected();
-    void disconnected();
-
-    void dataReceived(const QByteArray &data);
-    void errorOccurred(const QString &message);
+    bool sendData(const QByteArray &data) override;
 
 private slots:
     void onDeviceDiscovered(const QBluetoothDeviceInfo &device);

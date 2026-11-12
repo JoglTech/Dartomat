@@ -3,6 +3,8 @@
 
 #include <QBluetoothDeviceInfo>
 #include <QByteArray>
+#include <QHash>
+#include <QList>
 #include <QObject>
 #include <QString>
 #include <QTimer>
@@ -11,7 +13,7 @@
 #include "core/game/Dart.h"
 #include "core/protocol/DartomatProtocol.h"
 #include "core/protocol/DeviceCapabilities.h"
-#include "device/BluetoothManager.h"
+#include "device/DeviceTransport.h"
 
 namespace dartomat::device {
 
@@ -22,16 +24,21 @@ enum class DeviceConnectionState
     Connected
 };
 
-// Bridges the raw-bytes BluetoothManager transport with the Dartomat wire
-// protocol (DartomatProtocol/DeviceMessage), exposing typed events to
-// callers (eventually app/controllers/DeviceController) and owning the
+// Bridges raw-bytes transports (BLE boards, the simulated board) with the
+// Dartomat wire protocol (DartomatProtocol/DeviceMessage), exposing typed
+// events to callers (app/controllers/DeviceController) and owning the
 // reconnect-on-drop policy.
+//
+// Several transports can be registered; a scan runs on all of them, and
+// connecting to a found device uses the transport that found it. Only one
+// device is connected at a time.
 class DeviceManager : public QObject
 {
     Q_OBJECT
 
 public:
-    explicit DeviceManager(QObject *parent = nullptr);
+    // Takes ownership of the transports. Must not be empty.
+    explicit DeviceManager(const QList<DeviceTransport *> &transports, QObject *parent = nullptr);
     ~DeviceManager() override;
 
     void startScan();
@@ -45,6 +52,15 @@ public:
     void disconnectFromDevice();
 
     DeviceConnectionState getConnectionState() const;
+
+    // The device currently connected/connecting (or last used), if any.
+    const QBluetoothDeviceInfo &getCurrentDevice() const;
+
+    // Stable id for a device across scans: the BLE UUID on macOS/iOS
+    // (which never expose MAC addresses), the address elsewhere.
+    static QString deviceIdOf(const QBluetoothDeviceInfo &device);
+
+    static constexpr int kReconnectIntervalMs = 3000;
 
 signals:
     void deviceFound(const QBluetoothDeviceInfo &device);
@@ -63,19 +79,19 @@ signals:
     void capabilitiesReceived(const dartomat::core::DeviceCapabilities &capabilities);
     void deviceErrorReceived(int code, const QString &message);
 
-private slots:
-    void onBluetoothConnected();
-    void onBluetoothDisconnected();
-    void onDataReceived(const QByteArray &data);
+private:
+    void onTransportConnected(DeviceTransport *transport);
+    void onTransportDisconnected(DeviceTransport *transport);
+    void onDataReceived(DeviceTransport *transport, const QByteArray &data);
     void onReconnectTimerTimeout();
 
-private:
     void setConnectionState(DeviceConnectionState state);
     void handleLine(const std::string &line);
 
-    static constexpr int kReconnectIntervalMs = 3000;
-
-    BluetoothManager mBluetoothManager;
+    QList<DeviceTransport *> mTransports;
+    DeviceTransport *mActiveTransport;
+    QHash<QString, DeviceTransport *> mTransportByDeviceId;
+    int mPendingScans;
     core::DartomatProtocol mProtocol;
 
     DeviceConnectionState mState;

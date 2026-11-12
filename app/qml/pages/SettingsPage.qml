@@ -121,41 +121,26 @@ Page {
                     wrapMode: Text.WordWrap
                 }
 
-                Switch {
-                    id: autoConnectSwitch
+                AppSwitch {
                     Layout.fillWidth: true
                     text: qsTr("Reconnect to the last board on start")
                     checked: SettingsController.autoConnectDevice
                     onToggled: SettingsController.autoConnectDevice = checked
+                }
 
-                    // The Basic style's switch doesn't read well on the dark
-                    // palette, so draw a simple themed one.
-                    indicator: Rectangle {
-                        x: autoConnectSwitch.leftPadding
-                        anchors.verticalCenter: parent.verticalCenter
-                        implicitWidth: 44
-                        implicitHeight: 26
-                        radius: 13
-                        color: autoConnectSwitch.checked ? Theme.colors.primary : Theme.colors.surfaceAlt
-                        border.color: autoConnectSwitch.checked ? Theme.colors.primary : Theme.colors.border
-
-                        Rectangle {
-                            x: autoConnectSwitch.checked ? parent.width - width - 3 : 3
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 20
-                            height: 20
-                            radius: 10
-                            color: "#ffffff"
-                            Behavior on x { NumberAnimation { duration: 120 } }
-                        }
-                    }
-                    contentItem: Label {
-                        leftPadding: autoConnectSwitch.indicator.width + autoConnectSwitch.spacing
-                        text: autoConnectSwitch.text
-                        color: Theme.colors.text
-                        wrapMode: Text.WordWrap
-                        verticalAlignment: Text.AlignVCenter
-                    }
+                AppSwitch {
+                    Layout.fillWidth: true
+                    text: qsTr("Board simulator (for testing without hardware)")
+                    checked: SettingsController.boardSimulatorEnabled
+                    onToggled: SettingsController.boardSimulatorEnabled = checked
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: SettingsController.boardSimulatorEnabled
+                    text: qsTr("“Dartomat Simulator” now shows up in the search. While connected, darts entered in a game go through the simulated board like real hits.")
+                    color: Theme.colors.textMuted
+                    font.pixelSize: Theme.fonts.sizeSmall
+                    wrapMode: Text.WordWrap
                 }
             }
 
