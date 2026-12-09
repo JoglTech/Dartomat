@@ -38,11 +38,13 @@ Dartomat/
 │   ├── protocol/           DartomatProtocol, DeviceMessage, DeviceCapabilities
 │   └── tests/
 ├── Dartomat_app/           the app (display)
-└── Dartomat_detection/     the detection (planned layout, created in Phase 1)
+└── Dartomat_detection/     the detection (setup/ and tools/ exist; the rest is created in Phase 1)
     ├── geometry/           Qt/OpenCV-free maths: calibration model, triangulation, position → sector/ring
     ├── vision/             OpenCV: camera capture, recording/replay, detection pipeline, game events
     ├── detector/           Pi service: Qt Core + BLE peripheral, config, logging
     ├── calibration/        calibration tool (D6)
+    ├── setup/              Pi install and camera check scripts
+    ├── tools/              small standalone helpers (e.g. ble_check)
     └── tests/
 ```
 
@@ -76,11 +78,26 @@ Pi build: `cmake -S . -B build -DDARTOMAT_BUILD_APP=OFF -DDARTOMAT_BUILD_DETECTI
 
 ## Phase 0 — Hardware & Setup
 
-- [ ] Choose the webcams: resolution, frame rate, MJPEG support, fixed focus or manual focus/exposure control (auto exposure must be switchable off)
+Tools for this phase (in this folder):
+- `setup/install_pi.sh` — installs build tools, Qt 6 (Core + Bluetooth), OpenCV, v4l-utils, BlueZ on the Pi
+- `setup/check_cameras.sh` — lists formats, frame rates and manual controls of every connected webcam
+- `tools/ble_check/` → `dartomat-ble-check` — advertises like a Dartomat board; protocol lines typed on the console (`t20`, `takeout`, …) arrive in the app
+
+**Webcam requirements** (darts are evaluated at rest, so high frame rates or global shutter aren't needed):
+- UVC (driverless), MJPEG at ≥ 1280×720 and ≥ 30 fps
+- Auto exposure and auto white balance can be switched off; manual exposure value settable
+- Fixed focus or manual focus (autofocus must be switchable off), sharp at ~20–40 cm
+- Wide angle, roughly 90–110° horizontal, so the whole board edge is in view from close to the surface; low distortion preferred (distortion is calibrated out, but less is easier)
+- Small housing that mounts rigidly (screw thread or flat back); identical model for all cameras
+- Buy one first and check it with `check_cameras.sh` before buying the rest
+
+- [ ] Choose the webcams per the requirements above; check one sample with `check_cameras.sh`
 - [ ] Mounting: camera positions/angles around the board (approx. 120° apart for 3 cameras), close to the board surface, rigidly fixed
 - [ ] Lighting: ring light around the board
-- [ ] Set up the Raspberry Pi 5: Raspberry Pi OS 64-bit, build tools, OpenCV, Qt 6
-- [ ] Check BLE peripheral on the Pi: a minimal Qt example advertising the Nordic UART Service, and the Dartomat app finds it
+- [ ] Set up the Raspberry Pi 5: Raspberry Pi OS 64-bit (trixie), `setup/install_pi.sh`
+- [x] BLE check tool `dartomat-ble-check` (builds on macOS; Linux peripheral via BlueZ D-Bus, BlueZ ≥ 5.56)
+- [ ] Run `dartomat-ble-check` on the Pi: the app finds "Dartomat Board", connects, shows the board model, and `t20`/`takeout` arrive in a game
+- [x] Settle the open decisions D1–D8
 
 ## Phase 1 — Project Skeleton
 

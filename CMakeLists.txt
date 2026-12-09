@@ -14,9 +14,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(DARTOMAT_BUILD_APP "Build the Dartomat app" ON)
+option(DARTOMAT_BUILD_DETECTION "Build the dart detection (Raspberry Pi)" OFF)
 option(DARTOMAT_BUILD_TESTS "Build the test suites" ON)
-# DARTOMAT_BUILD_DETECTION is added with the detection's project skeleton
-# (Dartomat_detection/PROJECT_PLAN.md, Phase 1).
 
 if(DARTOMAT_BUILD_TESTS)
     enable_testing()
@@ -26,4 +25,8 @@ add_subdirectory(Dartomat_common)
 
 if(DARTOMAT_BUILD_APP)
     add_subdirectory(Dartomat_app)
+endif()
+
+if(DARTOMAT_BUILD_DETECTION)
+    add_subdirectory(Dartomat_detection)
 endif()
