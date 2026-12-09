@@ -1,13 +1,13 @@
-#ifndef DARTOMAT_CORE_PROTOCOL_DARTOMATPROTOCOL_H
-#define DARTOMAT_CORE_PROTOCOL_DARTOMATPROTOCOL_H
+#ifndef DARTOMAT_COMMON_PROTOCOL_DARTOMATPROTOCOL_H
+#define DARTOMAT_COMMON_PROTOCOL_DARTOMATPROTOCOL_H
 
 #include <optional>
 #include <string>
 
-#include "core/game/Dart.h"
-#include "core/protocol/DeviceMessage.h"
+#include "board/Ring.h"
+#include "protocol/DeviceMessage.h"
 
-namespace dartomat::core {
+namespace dartomat::common {
 
 // Encodes/decodes the simple line-based text protocol used to talk to the
 // physical dart-scoring device. There is no real hardware yet, so this is
@@ -44,6 +44,6 @@ private:
     std::string ringToToken(Ring ring) const;
 };
 
-} // namespace dartomat::core
+} // namespace dartomat::common
 
-#endif // DARTOMAT_CORE_PROTOCOL_DARTOMATPROTOCOL_H
+#endif // DARTOMAT_COMMON_PROTOCOL_DARTOMATPROTOCOL_H

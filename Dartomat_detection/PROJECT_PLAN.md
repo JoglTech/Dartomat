@@ -1,0 +1,167 @@
+# Dartomat Detection — Project Plan
+
+Automatic dart detection for steel-tip boards. Cameras watch the board,
+the software works out where each dart landed and sends it to the
+Dartomat app as a scoring board would: `HIT`, `TAKEOUT`, … over Bluetooth
+LE. The protocol is in `../Dartomat_common/protocol/` (shared with the
+app) and described in the app's `PROJECT_PLAN.md`, Phase 3.
+
+Status: **planning — nothing implemented yet.** All decisions are settled;
+the phases are worked through in order. Check items off as you go.
+
+**Current focus**: the Raspberry Pi is the detection unit; every other
+device (Mac, iPad, iPhone, Windows, Android, Linux) runs the app as the
+display. Later, on a Mac/Windows/Linux computer, the app can also run the
+detection itself, all on one device (see "Two ways to run" and Phase 9).
+
+---
+
+## Decisions (locked in 2026-12-09)
+
+- **Language**: C++.
+- **Detection principle**: several cameras (2–3) mounted around a steel-tip board, looking at it from the side. Each camera sees a dart against the board's edge. Combining the cameras gives the dart's position on the board plane (triangulation).
+- **Cameras**: standard USB webcams (UVC). They work the same on the Pi, macOS, Windows and Linux, so development and testing can happen on a laptop too.
+- **Target hardware**: Raspberry Pi 5 first. Afterwards, measure whether weaker models (Pi 4, possibly Pi 3 / Zero 2) are enough, and with what settings.
+- **Platforms**: the detection runs on the Raspberry Pi (Raspberry Pi OS 64-bit). Running it on macOS/Windows/Linux PCs is deferred; for development, the platform-independent core, the unit tests and recording replay should still build on the Mac (no BLE there needed).
+- **Link to the app**: Bluetooth LE only. The detection acts as a BLE *peripheral* with the Nordic UART Service and speaks the existing Dartomat line protocol, so the app connects to it exactly like to a board and needs no changes.
+- **Two ways to run** (decided 2026-12-09): the detection is a *library* with two hosts.
+  - **Pi mode**: a headless service `dartomat-detector` on the Pi uses the library and sends events over BLE. The app runs on any other device as the display.
+  - **All-in-one mode** (later, Phase 9): the app on Mac/Windows/Linux links the library directly and offers it as a third transport (`LocalDetection`) next to Bluetooth and the simulator. It produces the same protocol lines, so game logic and UI stay unchanged. No BLE involved, so the same-machine and Windows-peripheral limits don't apply. Built only with a CMake option (`DARTOMAT_WITH_LOCAL_DETECTION`); iOS/Android never include it.
+
+## Repository layout
+
+```
+Dartomat/
+├── CMakeLists.txt          top-level build; options choose the parts per machine
+├── Dartomat_common/        Qt-free code shared by app and detection
+│   ├── board/              Ring (later: board geometry — sector order, ring radii in mm)
+│   ├── protocol/           DartomatProtocol, DeviceMessage, DeviceCapabilities
+│   └── tests/
+├── Dartomat_app/           the app (display)
+└── Dartomat_detection/     the detection (planned layout, created in Phase 1)
+    ├── geometry/           Qt/OpenCV-free maths: calibration model, triangulation, position → sector/ring
+    ├── vision/             OpenCV: camera capture, recording/replay, detection pipeline, game events
+    ├── detector/           Pi service: Qt Core + BLE peripheral, config, logging
+    ├── calibration/        calibration tool (D6)
+    └── tests/
+```
+
+`geometry/` + `vision/` form the library `DartomatDetection`; `detector/` and later the app are its hosts. Include paths are relative to each project's folder (`"protocol/…"`, `"vision/…"`), so **top-level folder names must be unique across the three projects** (the app already uses `core/`, `device/`, `storage/`, `app/`).
+
+Pi build: `cmake -S . -B build -DDARTOMAT_BUILD_APP=OFF -DDARTOMAT_BUILD_DETECTION=ON`.
+
+## Technology decisions (confirmed 2026-12-09)
+
+- [x] **D1 – Image processing library**: **OpenCV 4** (capture via `videoio`, `imgproc`, `calib3d`). It's the standard, available everywhere (apt on the Pi, Homebrew on macOS, vcpkg on Windows) and well optimized for ARM.
+- [x] **D2 – BLE peripheral + event loop**: **Qt 6 (Core + Bluetooth)**, the same stack as the app. `QLowEnergyController::createPeripheral` works on Linux/BlueZ (the Pi) and macOS, and Qt supplies the event loop, timers and settings. The alternative is direct BlueZ/D-Bus code, which is Linux-only and much more work.
+- [x] **D3 – Sharing the protocol code with the app**: done 2026-12-09. The protocol (`DartomatProtocol`, `DeviceMessage`, `DeviceCapabilities`) and the `Ring` type live in `../Dartomat_common/` (library `DartomatCommon`, namespace `dartomat::common`), used by both projects. The app keeps `core::Ring` as an alias.
+- [x] **D4 – Number of cameras**: **Design for 3, run with 2.** Two cameras are the minimum for a position. A third resolves cases where one camera's view is blocked by darts already in the board, and improves accuracy.
+- [x] **D5 – Detection algorithm**: **Classical image processing first** (difference to the board image before the throw → dart outline → tip → triangulation). It's explainable, needs no training data and runs on weak hardware. A learned model (e.g. keypoint detection via ONNX Runtime / OpenCV DNN) stays an option for later, only if accuracy isn't good enough.
+- [x] **D6 – Calibration UI**: calibration needs camera images and someone marking or confirming board points. Options:
+  (a) a small desktop calibration tool in this project (Qt Widgets/QML) that also runs on the Pi with a screen or over a remote desktop,
+  (b) the Pi serves a small web page for calibration,
+  (c) the Dartomat app does it, which needs images over BLE and is too slow for BLE.
+  **Chosen: (a).**
+- [x] **D7 – Windows and BLE peripheral**: no longer relevant. On computers the detection runs inside the app (all-in-one mode), so no computer has to act as a BLE peripheral.
+- [x] **D8 – Dependencies per platform**: System packages on the Pi/Linux (apt), Homebrew on macOS, vcpkg on Windows; CMake finds them all the same way. Build natively on the Pi; no cross-compiling at first.
+
+## Known constraints
+
+- **Same machine**: a computer can't connect to its own BLE peripheral. That's why all-in-one mode uses the in-process `LocalDetection` transport instead of BLE.
+- **Lighting** strongly affects image processing. A ring light around the board (even, shadow-free) is practically required. It's planned in as part of the hardware.
+- **USB bandwidth**: several webcams on one USB controller can hit bandwidth limits. Mitigation: lower resolution/frame rate, MJPEG mode, spread over ports. The Pi 5's USB ports have separate controllers.
+- **USB webcams aren't hardware-synchronized.** That's acceptable: positions are evaluated only once the dart has come to rest (several still frames), not during flight.
+
+---
+
+## Phase 0 — Hardware & Setup
+
+- [ ] Choose the webcams: resolution, frame rate, MJPEG support, fixed focus or manual focus/exposure control (auto exposure must be switchable off)
+- [ ] Mounting: camera positions/angles around the board (approx. 120° apart for 3 cameras), close to the board surface, rigidly fixed
+- [ ] Lighting: ring light around the board
+- [ ] Set up the Raspberry Pi 5: Raspberry Pi OS 64-bit, build tools, OpenCV, Qt 6
+- [ ] Check BLE peripheral on the Pi: a minimal Qt example advertising the Nordic UART Service, and the Dartomat app finds it
+
+## Phase 1 — Project Skeleton
+
+- [ ] CMake project per the repository layout: library `DartomatDetection` (`geometry/` + `vision/`), executable `dartomat-detector`, option `DARTOMAT_BUILD_DETECTION` in the top-level `CMakeLists.txt`
+- [x] Shared protocol library per D3 (incl. adapting the app's build) — done 2026-12-09
+- [ ] Keep the library free of BLE and app specifics: it emits `DeviceMessage`s, the host decides where they go
+- [ ] Build natively on the Pi (with build instructions); the core, tests and replay also build on the Mac for development
+- [ ] Configuration file (cameras, resolution, thresholds, calibration data), e.g. JSON or INI
+- [ ] Logging (levels, file on the Pi)
+- [ ] Unit-test setup (same plain-CTest style as the app)
+
+## Phase 2 — Camera Capture
+
+- [ ] Camera interface (capture frames, set resolution/frame rate/exposure) with an OpenCV/UVC implementation
+- [ ] Several cameras in parallel (one thread per camera), with a timestamp per frame
+- [ ] Fix camera settings (manual exposure/white balance/focus) so the image stays stable
+- [ ] Identify cameras stably across reboots/replugging (not just by index)
+- [ ] **Recording & replay**: save frames of all cameras to disk and play them back as a "virtual camera". This is the basis for offline development on any computer and for reproducible tests.
+
+## Phase 3 — Calibration
+
+- [ ] Lens calibration per camera (distortion), e.g. with a checkerboard pattern
+- [ ] Board calibration per camera: where the board surface and the board center lie in the image, and which image position corresponds to which direction on the board. Uses known reference points (e.g. darts at bull/D20/D6/D3/D11).
+- [ ] Board geometry model: sector order, ring radii of a standard steel board (mm), conversion from board coordinates to sector/ring (independent of the app's deliberately enlarged on-screen board)
+- [ ] Calibration tool per D6: live images, guided steps, saving the calibration
+- [ ] Check the calibration: report the remaining error on the reference points, warn if it's too large
+
+## Phase 4 — Detection Pipeline
+
+- [ ] Reference image per camera ("board as it is now") and updating it after every detected dart
+- [ ] Movement/change detection: a dart arrives → wait until the image is stable again (dart at rest)
+- [ ] Separate the dart in each camera image (difference to the reference, cleanup, outline)
+- [ ] Find the dart tip / entry point on the board surface in each camera
+- [ ] Triangulation: combine the cameras into one position on the board plane; ignore or down-weight a camera whose view is blocked
+- [ ] Position → sector/ring → `HIT <sector> <RING>`, with a confidence value
+- [ ] Unit tests for geometry, triangulation and sector mapping (pure maths, no cameras needed)
+
+## Phase 5 — Game Events
+
+- [ ] Count darts per turn (1–3 darts on the board)
+- [ ] Takeout detection: hand in view / several darts disappear → board empty again → `TAKEOUT`, new reference image
+- [ ] Bounce-out / dart outside the scoring area: report nothing (the app counts it as a miss on "Next"/takeout) or report `HIT 0 MISS`, to be decided
+- [ ] Error cases → `ERROR <code> <text>`: camera failed, image too dark, calibration missing, low confidence
+- [ ] Ignore disturbances: people walking past, shadows, changing light
+
+## Phase 6 — Bluetooth LE Link to the App
+
+- [ ] BLE peripheral with the Nordic UART Service (UUIDs as in the app's `BluetoothManager`)
+- [ ] Advertising under a recognizable name, e.g. "Dartomat Board"
+- [ ] Send `CAPABILITIES` on connect, `HEARTBEAT` periodically, `HIT`/`TAKEOUT`/`ERROR` on events
+- [ ] Respect the notification size (20 bytes by default): split lines into chunks, as the app's simulator already does
+- [ ] Handle disconnects: keep running, accept a new connection
+- [ ] End-to-end test against the real Dartomat app on each display platform (Pi ↔ Mac, iPad, iPhone, Windows, Android, Linux)
+
+## Phase 7 — Accuracy & Performance
+
+- [ ] Recorded test dataset (via Phase 2 replay) with known correct values (actual sector/ring per dart)
+- [ ] Automatic evaluation: hit rate overall, by sector/ring, typical errors (neighboring sector, wrong ring)
+- [ ] Measure latency (dart at rest → `HIT` sent) and CPU/RAM on the Pi 5
+- [ ] Test on weaker models (Pi 4, possibly Pi 3 / Zero 2): which resolution/frame rate/number of cameras still works
+- [ ] Tune parameters for the Pi (resolution, region of interest, frame rate)
+
+## Phase 8 — Operation & Delivery
+
+- [ ] Pi: start automatically as a system service (systemd) and restart after crashes
+- [ ] Pi: setup guide/script (install, camera mounting, calibration)
+- [ ] Status/diagnostics: is every camera delivering images, calibration OK, BLE connected (log and/or calibration tool)
+
+## Phase 9 — All-in-one Mode (Detection inside the App on Mac/Windows/Linux)
+
+- [ ] CMake option `DARTOMAT_WITH_LOCAL_DETECTION` (default off; never on iOS/Android): the app links `DartomatDetection` and OpenCV
+- [ ] `LocalDetection` transport in `Dartomat_app/device/`, a `DeviceTransport` like `SimulatedBoard`: runs the pipeline in its own threads, encodes its `DeviceMessage`s into protocol lines
+- [ ] Shown in the device list as "Cameras (local)"; auto-connect works as for boards
+- [ ] Settings: choose cameras, load calibration
+- [ ] Optional: calibration as a page in the app (the camera images are local here)
+- [ ] Test on macOS, Windows, Linux
+
+---
+
+## Notes
+
+- Keep the core (geometry, triangulation, sector mapping, game-event logic) free of OpenCV and Qt types where possible, so it stays testable with plain unit tests. That's the same principle as the app's Qt-free `core/`.
+- The app already has a board simulator. Until the real detection works, the app can be tested against it; and the detection's BLE side can be checked against the app before the image processing is finished.
+- Follow the app's conventions: `.h` headers, camelCase, `m`-prefixed members, `#ifndef` include guards, `getX()` getters.

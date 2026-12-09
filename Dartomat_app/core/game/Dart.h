@@ -1,18 +1,13 @@
 #ifndef DARTOMAT_CORE_GAME_DART_H
 #define DARTOMAT_CORE_GAME_DART_H
 
+#include "board/Ring.h"
+
 namespace dartomat::core {
 
-// Which ring of the board a dart landed in.
-enum class Ring
-{
-    Miss,
-    Single,
-    Double,
-    Treble,
-    OuterBull,
-    InnerBull
-};
+// The ring type lives in Dartomat_common (shared with the detection);
+// the app's code keeps using it as core::Ring.
+using Ring = common::Ring;
 
 // A single dart throw: which sector was hit (1-20; ignored for Miss and
 // the bull rings) and which ring it landed in.

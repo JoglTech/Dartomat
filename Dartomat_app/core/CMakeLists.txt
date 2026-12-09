@@ -10,13 +10,12 @@ add_library(DartomatCore STATIC
     scoring/ScoringEngine.h
     scoring/Score.cpp
     scoring/Score.h
-    protocol/DartomatProtocol.cpp
-    protocol/DartomatProtocol.h
-    protocol/DeviceMessage.cpp
-    protocol/DeviceMessage.h
-    protocol/DeviceCapabilities.h
 )
 
 target_include_directories(DartomatCore PUBLIC
-    ${CMAKE_SOURCE_DIR}
+    ${PROJECT_SOURCE_DIR}
+)
+
+target_link_libraries(DartomatCore PUBLIC
+    DartomatCommon
 )

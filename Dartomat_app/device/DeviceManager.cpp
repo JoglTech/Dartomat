@@ -3,7 +3,7 @@
 #include <QBluetoothAddress>
 #include <QBluetoothUuid>
 
-#include "core/protocol/DeviceMessage.h"
+#include "protocol/DeviceMessage.h"
 
 namespace dartomat::device {
 
@@ -186,23 +186,23 @@ void DeviceManager::handleLine(const std::string &line)
     }
 
     switch (message->getType()) {
-    case core::DeviceMessageType::Hit:
+    case common::DeviceMessageType::Hit:
         emit hitReceived(message->getHitSector(), message->getHitRing());
         break;
 
-    case core::DeviceMessageType::Capabilities:
+    case common::DeviceMessageType::Capabilities:
         emit capabilitiesReceived(message->getCapabilities());
         break;
 
-    case core::DeviceMessageType::Heartbeat:
+    case common::DeviceMessageType::Heartbeat:
         // Keep-alive only, no payload -- nothing for callers to react to.
         break;
 
-    case core::DeviceMessageType::Error:
+    case common::DeviceMessageType::Error:
         emit deviceErrorReceived(message->getErrorCode(), QString::fromStdString(message->getErrorMessage()));
         break;
 
-    case core::DeviceMessageType::Takeout:
+    case common::DeviceMessageType::Takeout:
         emit takeoutReceived();
         break;
     }

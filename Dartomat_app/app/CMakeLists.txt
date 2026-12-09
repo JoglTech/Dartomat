@@ -41,7 +41,7 @@ set_target_properties(Dartomat PROPERTIES
 )
 
 # The version shown in the app (Settings) and reported to the OS comes from
-# project(VERSION) in the top-level CMakeLists.txt -- the single place to
+# project(VERSION) in Dartomat_app/CMakeLists.txt -- the single place to
 # bump it.
 target_compile_definitions(Dartomat PRIVATE DARTOMAT_VERSION="${PROJECT_VERSION}")
 
@@ -53,7 +53,7 @@ qt_add_resources(Dartomat "app_icons"
 )
 
 target_include_directories(Dartomat PRIVATE
-    ${CMAKE_SOURCE_DIR}
+    ${PROJECT_SOURCE_DIR}
     # The generated QML type registration code includes QML_ELEMENT
     # headers by bare file name (<GameController.h>), so their directory
     # must be on the include path too.

@@ -1,12 +1,12 @@
-#ifndef DARTOMAT_CORE_PROTOCOL_DEVICEMESSAGE_H
-#define DARTOMAT_CORE_PROTOCOL_DEVICEMESSAGE_H
+#ifndef DARTOMAT_COMMON_PROTOCOL_DEVICEMESSAGE_H
+#define DARTOMAT_COMMON_PROTOCOL_DEVICEMESSAGE_H
 
 #include <string>
 
-#include "core/game/Dart.h"
-#include "core/protocol/DeviceCapabilities.h"
+#include "board/Ring.h"
+#include "protocol/DeviceCapabilities.h"
 
-namespace dartomat::core {
+namespace dartomat::common {
 
 // Which kind of message this is.
 enum class DeviceMessageType
@@ -59,6 +59,6 @@ private:
     std::string mErrorMessage;
 };
 
-} // namespace dartomat::core
+} // namespace dartomat::common
 
-#endif // DARTOMAT_CORE_PROTOCOL_DEVICEMESSAGE_H
+#endif // DARTOMAT_COMMON_PROTOCOL_DEVICEMESSAGE_H

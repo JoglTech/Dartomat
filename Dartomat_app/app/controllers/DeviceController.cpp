@@ -247,7 +247,7 @@ void DeviceController::onHitReceived(int sector, core::Ring ring)
     emit hitReceived(sector, static_cast<int>(ring));
 }
 
-void DeviceController::onCapabilitiesReceived(const core::DeviceCapabilities &capabilities)
+void DeviceController::onCapabilitiesReceived(const common::DeviceCapabilities &capabilities)
 {
     mBoardModel = QString::fromStdString(capabilities.boardModel);
     mFirmwareVersion = QString::fromStdString(capabilities.firmwareVersion);

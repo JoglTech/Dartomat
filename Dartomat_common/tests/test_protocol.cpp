@@ -1,15 +1,15 @@
-// Unit tests for core/protocol (DartomatProtocol, DeviceMessage). Plain
+// Unit tests for protocol/ (DartomatProtocol, DeviceMessage). Plain
 // executable, registered with CTest -- no external test framework.
 
 #include <iostream>
 #include <string>
 
-#include "core/game/Dart.h"
-#include "core/protocol/DartomatProtocol.h"
-#include "core/protocol/DeviceCapabilities.h"
-#include "core/protocol/DeviceMessage.h"
+#include "board/Ring.h"
+#include "protocol/DartomatProtocol.h"
+#include "protocol/DeviceCapabilities.h"
+#include "protocol/DeviceMessage.h"
 
-using namespace dartomat::core;
+using namespace dartomat::common;
 
 namespace {
 

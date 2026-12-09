@@ -11,8 +11,8 @@
 #include <string>
 
 #include "core/game/Dart.h"
-#include "core/protocol/DartomatProtocol.h"
-#include "core/protocol/DeviceCapabilities.h"
+#include "protocol/DartomatProtocol.h"
+#include "protocol/DeviceCapabilities.h"
 #include "device/DeviceTransport.h"
 
 namespace dartomat::device {
@@ -76,7 +76,7 @@ signals:
     // The darts were pulled out of the board (turn over).
     void takeoutReceived();
 
-    void capabilitiesReceived(const dartomat::core::DeviceCapabilities &capabilities);
+    void capabilitiesReceived(const dartomat::common::DeviceCapabilities &capabilities);
     void deviceErrorReceived(int code, const QString &message);
 
 private:
@@ -92,7 +92,7 @@ private:
     DeviceTransport *mActiveTransport;
     QHash<QString, DeviceTransport *> mTransportByDeviceId;
     int mPendingScans;
-    core::DartomatProtocol mProtocol;
+    common::DartomatProtocol mProtocol;
 
     DeviceConnectionState mState;
     QByteArray mReceiveBuffer;

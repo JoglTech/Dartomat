@@ -56,7 +56,7 @@ struct Fixture
         QObject::connect(&manager, &DeviceManager::connectionStateChanged, [this](DeviceConnectionState s) { states.push_back(s); });
         QObject::connect(&manager, &DeviceManager::hitReceived, [this](int s, core::Ring r) { hits.push_back({ s, r }); });
         QObject::connect(&manager, &DeviceManager::takeoutReceived, [this] { ++takeouts; });
-        QObject::connect(&manager, &DeviceManager::capabilitiesReceived, [this](const core::DeviceCapabilities &) { ++capabilities; });
+        QObject::connect(&manager, &DeviceManager::capabilitiesReceived, [this](const common::DeviceCapabilities &) { ++capabilities; });
         QObject::connect(&manager, &DeviceManager::deviceErrorReceived, [this](int code, const QString &) { errorCodes.push_back(code); });
     }
 

@@ -4,10 +4,6 @@ add_executable(test_game test_game.cpp)
 target_link_libraries(test_game PRIVATE DartomatCore)
 add_test(NAME test_game COMMAND test_game)
 
-add_executable(test_protocol test_protocol.cpp)
-target_link_libraries(test_protocol PRIVATE DartomatCore)
-add_test(NAME test_protocol COMMAND test_protocol)
-
 add_executable(test_scoring test_scoring.cpp)
 target_link_libraries(test_scoring PRIVATE DartomatCore)
 add_test(NAME test_scoring COMMAND test_scoring)
@@ -22,8 +18,8 @@ add_test(NAME test_storage COMMAND test_storage)
 find_package(Qt6 REQUIRED COMPONENTS Qml)
 add_executable(test_game_controller
     test_game_controller.cpp
-    ${CMAKE_SOURCE_DIR}/app/controllers/GameController.cpp
-    ${CMAKE_SOURCE_DIR}/app/controllers/GameController.h
+    ${PROJECT_SOURCE_DIR}/app/controllers/GameController.cpp
+    ${PROJECT_SOURCE_DIR}/app/controllers/GameController.h
 )
 set_target_properties(test_game_controller PROPERTIES AUTOMOC ON)
 target_link_libraries(test_game_controller PRIVATE DartomatStorage Qt6::Core Qt6::Qml)
@@ -39,8 +35,8 @@ add_test(NAME test_device_manager COMMAND test_device_manager)
 add_executable(test_end_to_end
     test_end_to_end.cpp
     TestWait.h
-    ${CMAKE_SOURCE_DIR}/app/controllers/GameController.cpp
-    ${CMAKE_SOURCE_DIR}/app/controllers/GameController.h
+    ${PROJECT_SOURCE_DIR}/app/controllers/GameController.cpp
+    ${PROJECT_SOURCE_DIR}/app/controllers/GameController.h
 )
 set_target_properties(test_end_to_end PROPERTIES AUTOMOC ON)
 target_link_libraries(test_end_to_end PRIVATE DartomatDevice DartomatStorage Qt6::Core Qt6::Qml)

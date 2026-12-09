@@ -13,7 +13,7 @@ add_library(DartomatDevice STATIC
 )
 
 target_include_directories(DartomatDevice PUBLIC
-    ${CMAKE_SOURCE_DIR}
+    ${PROJECT_SOURCE_DIR}
 )
 
 target_link_libraries(DartomatDevice PUBLIC

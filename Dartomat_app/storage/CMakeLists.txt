@@ -6,7 +6,7 @@ add_library(DartomatStorage STATIC
 )
 
 target_include_directories(DartomatStorage PUBLIC
-    ${CMAKE_SOURCE_DIR}
+    ${PROJECT_SOURCE_DIR}
 )
 
 target_link_libraries(DartomatStorage PUBLIC

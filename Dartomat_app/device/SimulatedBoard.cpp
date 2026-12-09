@@ -3,8 +3,8 @@
 #include <QBluetoothUuid>
 #include <QTimer>
 
-#include "core/protocol/DeviceCapabilities.h"
-#include "core/protocol/DeviceMessage.h"
+#include "protocol/DeviceCapabilities.h"
+#include "protocol/DeviceMessage.h"
 
 namespace dartomat::device {
 
@@ -85,7 +85,7 @@ void SimulatedBoard::connectToDevice(const QBluetoothDeviceInfo &device)
         emit connected();
 
         // The handshake every real board sends right after connecting.
-        core::DeviceCapabilities capabilities;
+        common::DeviceCapabilities capabilities;
         capabilities.deviceId = "SIM-0001";
         capabilities.firmwareVersion = "sim-1.0";
         capabilities.protocolVersion = "1";
@@ -93,7 +93,7 @@ void SimulatedBoard::connectToDevice(const QBluetoothDeviceInfo &device)
         capabilities.batteryPercent = 100;
         capabilities.supportedRings = { core::Ring::Miss, core::Ring::Single, core::Ring::Double,
                                         core::Ring::Treble, core::Ring::OuterBull, core::Ring::InnerBull };
-        sendLine(mProtocol.encode(core::DeviceMessage::capabilities(capabilities)));
+        sendLine(mProtocol.encode(common::DeviceMessage::capabilities(capabilities)));
     });
 }
 
@@ -120,17 +120,17 @@ bool SimulatedBoard::sendData(const QByteArray &)
 
 void SimulatedBoard::simulateHit(int sector, core::Ring ring)
 {
-    sendLine(mProtocol.encode(core::DeviceMessage::hit(sector, ring)));
+    sendLine(mProtocol.encode(common::DeviceMessage::hit(sector, ring)));
 }
 
 void SimulatedBoard::simulateTakeout()
 {
-    sendLine(mProtocol.encode(core::DeviceMessage::takeout()));
+    sendLine(mProtocol.encode(common::DeviceMessage::takeout()));
 }
 
 void SimulatedBoard::simulateError(int code, const std::string &message)
 {
-    sendLine(mProtocol.encode(core::DeviceMessage::error(code, message)));
+    sendLine(mProtocol.encode(common::DeviceMessage::error(code, message)));
 }
 
 void SimulatedBoard::simulateConnectionLoss(int unreachableMs)

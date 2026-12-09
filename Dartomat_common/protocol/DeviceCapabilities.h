@@ -1,12 +1,12 @@
-#ifndef DARTOMAT_CORE_PROTOCOL_DEVICECAPABILITIES_H
-#define DARTOMAT_CORE_PROTOCOL_DEVICECAPABILITIES_H
+#ifndef DARTOMAT_COMMON_PROTOCOL_DEVICECAPABILITIES_H
+#define DARTOMAT_COMMON_PROTOCOL_DEVICECAPABILITIES_H
 
 #include <string>
 #include <vector>
 
-#include "core/game/Dart.h"
+#include "board/Ring.h"
 
-namespace dartomat::core {
+namespace dartomat::common {
 
 // What a connected device reports about itself. There is no real hardware
 // yet, so treat this field set as a reasonable starting point rather than
@@ -24,6 +24,6 @@ struct DeviceCapabilities
     std::vector<Ring> supportedRings;
 };
 
-} // namespace dartomat::core
+} // namespace dartomat::common
 
-#endif // DARTOMAT_CORE_PROTOCOL_DEVICECAPABILITIES_H
+#endif // DARTOMAT_COMMON_PROTOCOL_DEVICECAPABILITIES_H

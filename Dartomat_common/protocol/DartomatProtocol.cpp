@@ -1,8 +1,8 @@
-#include "core/protocol/DartomatProtocol.h"
+#include "protocol/DartomatProtocol.h"
 
 #include <sstream>
 
-namespace dartomat::core {
+namespace dartomat::common {
 
 DartomatProtocol::DartomatProtocol() = default;
 
@@ -156,4 +156,4 @@ std::string DartomatProtocol::encode(const DeviceMessage &message) const
     return "";
 }
 
-} // namespace dartomat::core
+} // namespace dartomat::common

@@ -118,7 +118,7 @@ private slots:
     void onScanFinished();
     void onConnectionStateChanged(dartomat::device::DeviceConnectionState state);
     void onHitReceived(int sector, dartomat::core::Ring ring);
-    void onCapabilitiesReceived(const dartomat::core::DeviceCapabilities &capabilities);
+    void onCapabilitiesReceived(const dartomat::common::DeviceCapabilities &capabilities);
     void onDeviceErrorReceived(int code, const QString &message);
 
 private:

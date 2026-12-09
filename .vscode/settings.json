@@ -1,3 +1,4 @@
 {
-   "cmake.sourceDirectory": "/Users/jakob/Desktop/Projekte/Dartomat/Dartomat_app"
+   "cmake.sourceDirectory": "${workspaceFolder}",
+   "cmake.buildDirectory": "${workspaceFolder}/build"
 }

@@ -1,8 +1,8 @@
-#include "core/protocol/DeviceMessage.h"
+#include "protocol/DeviceMessage.h"
 
 #include <utility>
 
-namespace dartomat::core {
+namespace dartomat::common {
 
 DeviceMessage::DeviceMessage(DeviceMessageType type)
     : mType(type)
@@ -75,4 +75,4 @@ const std::string &DeviceMessage::getErrorMessage() const
     return mErrorMessage;
 }
 
-} // namespace dartomat::core
+} // namespace dartomat::common

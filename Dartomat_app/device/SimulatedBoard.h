@@ -5,7 +5,7 @@
 #include <string>
 
 #include "core/game/Dart.h"
-#include "core/protocol/DartomatProtocol.h"
+#include "protocol/DartomatProtocol.h"
 #include "device/DeviceTransport.h"
 
 namespace dartomat::device {
@@ -61,7 +61,7 @@ public:
 private:
     void sendLine(const std::string &line);
 
-    core::DartomatProtocol mProtocol;
+    common::DartomatProtocol mProtocol;
     bool mEnabled;
     bool mConnected;
     bool mConnecting;
