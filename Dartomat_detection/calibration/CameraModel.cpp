@@ -9,9 +9,24 @@ namespace {
 
 constexpr int kUndistortSteps = 20;
 
-cv::Point2d middleOf(const cv::Size &size)
+cv::Point2d centerOf(const CameraModel &model)
 {
-    return { (size.width - 1) / 2.0, (size.height - 1) / 2.0 };
+    return cv::Point2d((model.pictureSize.width - 1) / 2.0, (model.pictureSize.height - 1) / 2.0)
+        + model.centerOffset;
+}
+
+double radialFactor(const CameraModel &model, const cv::Point2d &point)
+{
+    const double r2 = point.dot(point);
+    return 1.0 + r2 * (model.distortion + r2 * model.outerDistortion);
+}
+
+cv::Point2d tangentialShift(const CameraModel &model, const cv::Point2d &point)
+{
+    const double r2 = point.dot(point);
+    const double xy = 2 * point.x * point.y;
+    const cv::Vec2d &t = model.tangentialDistortion;
+    return { t[0] * xy + t[1] * (r2 + 2 * point.x * point.x), t[0] * (r2 + 2 * point.y * point.y) + t[1] * xy };
 }
 
 } // namespace
@@ -19,10 +34,9 @@ cv::Point2d middleOf(const cv::Size &size)
 cv::Point2d CameraModel::project(const cv::Vec3d &position) const
 {
     const cv::Vec3d seen = rotation * position + translation;
-    const double x = seen[0] / seen[2];
-    const double y = seen[1] / seen[2];
-    const double scale = focalLength * (1.0 + distortion * (x * x + y * y));
-    return middleOf(pictureSize) + cv::Point2d(x * scale, y * scale);
+    const cv::Point2d straight(seen[0] / seen[2], seen[1] / seen[2]);
+    return centerOf(*this)
+        + focalLength * (straight * radialFactor(*this, straight) + tangentialShift(*this, straight));
 }
 
 cv::Point2d CameraModel::project(const common::BoardPosition &position) const
@@ -37,10 +51,10 @@ cv::Vec3d CameraModel::getCameraPosition() const
 
 ViewRay CameraModel::getViewRay(const cv::Point2d &pixel) const
 {
-    const cv::Point2d distorted = (pixel - middleOf(pictureSize)) / focalLength;
+    const cv::Point2d distorted = (pixel - centerOf(*this)) / focalLength;
     cv::Point2d straight = distorted;
     for (int i = 0; i < kUndistortSteps; ++i) {
-        straight = distorted / (1.0 + distortion * straight.dot(straight));
+        straight = (distorted - tangentialShift(*this, straight)) / radialFactor(*this, straight);
     }
     return { getCameraPosition(), cv::normalize(rotation.t() * cv::Vec3d(straight.x, straight.y, 1.0)) };
 }

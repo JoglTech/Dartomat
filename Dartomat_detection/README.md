@@ -29,6 +29,43 @@ with setting `capture.exposure`.
 Only one program can use a camera at a time, so stop other dart software
 (e.g. Autodarts) first.
 
+### Start with the Pi
+
+```bash
+./Dartomat_detection/setup/install_service.sh
+```
+
+From then on the detection starts when the Pi is switched on, without
+anybody logging in, and again within seconds if it should ever crash. A
+camera that isn't there yet is added as soon as it is plugged in; the app
+shows which one is missing. Only the first installation needs this script.
+
+| | |
+|---|---|
+| Is it running? | `systemctl status dartomat-detector` |
+| Watch the log | `tail -f ~/.local/share/dartomat/detector.log` |
+| Stop, e.g. to record or for `--check` | `sudo systemctl stop dartomat-detector` |
+| Start again | `sudo systemctl start dartomat-detector` |
+| After an update | `git pull && cmake --build build && sudo systemctl restart dartomat-detector` |
+| No longer start with the Pi | `./Dartomat_detection/setup/install_service.sh --remove` |
+
+Every ten minutes the log gets a line with the frame rate and calibration of
+each camera, whether an app is connected, and the current problem, if any.
+
+### Mounting the cameras
+
+- Three cameras all around the board, about 120° apart; two work, but less
+  accurately.
+- About 40 cm from the bull, in front of the board and out of the darts'
+  way, looking at the bull at an angle. Each has to see the whole
+  board including the number ring.
+- Fixed firmly. A camera that moves is calibrated again, but darts may be
+  missed until then.
+- Even light from all around, e.g. an LED ring, which has to be on whenever
+  darts are thrown.
+- One USB port per camera, always the same one. After changing ports, delete
+  `~/.config/dartomat/detector.json` and run `--init-config` again.
+
 ## Calibration
 
 Happens by itself at every start and whenever a camera was unplugged. There
@@ -60,10 +97,10 @@ walking by or a change of the light doesn't count.
 The log says "Ready for darts" when it starts, and shows the position of every dart, its distance to the nearest wire
 and how long it took.
 
-When something changes that isn't recognized as a dart, or the cameras
-disagree about one, the pictures from before and after are kept in
+When something changes that isn't recognized as a dart, the cameras disagree
+about one, or it is less than a millimetre from a wire, the pictures from before and after are kept in
 `~/.local/share/dartomat/unclear/<date>_<time>/`, together with the reason.
-Only the last 30 cases are kept.
+Only the last 60 cases are kept.
 
 ## Connecting the app
 
@@ -76,13 +113,13 @@ Then search for boards in the app on another device and connect to
 connection breaks, the app reconnects by itself. Darts that are thrown while
 no app is connected are only logged. `--no-bluetooth` leaves out Bluetooth.
 
-Besides hits and takeouts the app shows these messages. 2, 3, 6 and 8 keep the
-detection from working and stay at the top of the app until that is solved,
+Besides hits and takeouts the app shows these messages. 1, 2, 3, 6 and 8 keep
+the detection from working properly and stay at the top of the app until that is solved,
 the others appear briefly in a game:
 
 | Code | Meaning |
 |---|---|
-| 1, 2 | A camera isn't there at the start, or stopped working |
+| 1, 2 | A camera isn't there since the start, or stopped working; the others carry on |
 | 3 | A camera can't make out the board |
 | 4 | A dart wasn't recognized, please enter it in the app |
 | 5 | A dart fell out after it was counted, please correct the score |

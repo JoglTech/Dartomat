@@ -10,15 +10,23 @@ namespace dartomat::detection {
 
 namespace {
 
-// Focal length, rotation (3), translation (3), ring shift, wire shift, distortion.
-constexpr int kParameterCount = 10;
-constexpr int kDistortionIndex = kParameterCount - 1;
+// Focal length, rotation (3), translation (3), ring shift, wire shift,
+// distortion; centre offset (2), outer distortion, tangential distortion (2).
+constexpr int kParameterCount = 15;
+constexpr int kDistortionIndex = 9;
+constexpr int kFineLensIndex = 10;
 // Steps of roughly equal effect on the picture.
-constexpr std::array<double, kParameterCount> kStepSizes { 1, 1e-3, 1e-3, 1e-3, 0.3, 0.3, 0.3, 0.3, 0.3, 3e-3 };
+constexpr std::array<double, kParameterCount> kStepSizes { 1, 1e-3, 1e-3, 1e-3, 0.3, 0.3, 0.3, 0.3, 0.3, 3e-3,
+                                                               1, 1, 3e-3, 1e-3, 1e-3 };
 constexpr double kDerivativeStep = 1e-3; // of a step size
 constexpr int kMaxIterations = 30;
 constexpr int kMaxDampingAttempts = 8;
 constexpr double kConverged = 1e-7; // relative improvement
+
+constexpr std::size_t kExpectationCount = 5;
+constexpr double kUsualCenterOffset = 10; // pixels
+constexpr double kUsualOuterDistortion = 0.1;
+constexpr double kUsualTangentialDistortion = 0.001;
 
 using Step = cv::Matx<double, kParameterCount, 1>;
 
@@ -34,16 +42,27 @@ FittedModel moved(const FittedModel &model, const Step &step)
     result.ringShift += change(7);
     result.wireShift += change(8);
     result.camera.distortion += change(kDistortionIndex);
+    result.camera.centerOffset += cv::Point2d(change(kFineLensIndex), change(kFineLensIndex + 1));
+    result.camera.outerDistortion += change(kFineLensIndex + 2);
+    result.camera.tangentialDistortion += cv::Vec2d(change(kFineLensIndex + 3), change(kFineLensIndex + 4));
     return result;
 }
 
 std::vector<double> errorsOf(const FittedModel &model, const std::vector<Observation> &observations)
 {
     std::vector<double> errors;
-    errors.reserve(observations.size());
+    errors.reserve(observations.size() + kExpectationCount);
     for (const Observation &observation : observations) {
         errors.push_back(model.getError(observation));
     }
+    // A single picture can hardly tell a lens that is off centre from a
+    // camera that is turned; without a reason both stay as expected.
+    const CameraModel &camera = model.camera;
+    errors.push_back(camera.centerOffset.x / kUsualCenterOffset);
+    errors.push_back(camera.centerOffset.y / kUsualCenterOffset);
+    errors.push_back(camera.outerDistortion / kUsualOuterDistortion);
+    errors.push_back(camera.tangentialDistortion[0] / kUsualTangentialDistortion);
+    errors.push_back(camera.tangentialDistortion[1] / kUsualTangentialDistortion);
     return errors;
 }
 
@@ -72,8 +91,11 @@ double FittedModel::getError(const Observation &observation) const
     return (camera.project(board) - observation.pixel).dot(observation.direction);
 }
 
-void fitModel(FittedModel &model, const std::vector<Observation> &observations, bool fitDistortion)
+void fitModel(FittedModel &model, const std::vector<Observation> &observations, LensDetail detail)
 {
+    const int parameters = detail == LensDetail::None ? kDistortionIndex
+        : detail == LensDetail::Rough              ? kFineLensIndex
+                                                   : kParameterCount;
     std::vector<double> errors = errorsOf(model, observations);
     double cost = costOf(errors);
     double damping = 1e-3;
@@ -89,11 +111,11 @@ void fitModel(FittedModel &model, const std::vector<Observation> &observations, 
 
         cv::Matx<double, kParameterCount, kParameterCount> normal;
         Step gradient;
-        for (std::size_t n = 0; n < observations.size(); ++n) {
+        for (std::size_t n = 0; n < errors.size(); ++n) {
             const double weight = 1.0 / (1.0 + errors[n] * errors[n]);
             Step row;
             for (int i = 0; i < kParameterCount; ++i) {
-                row(i) = i == kDistortionIndex && !fitDistortion
+                row(i) = i >= parameters
                     ? 0.0
                     : (changed[static_cast<std::size_t>(i)][n] - errors[n]) / kDerivativeStep;
             }

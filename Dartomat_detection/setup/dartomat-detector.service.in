@@ -1,0 +1,20 @@
+# Template; install_service.sh fills in user and folder.
+[Unit]
+Description=Dartomat dart detection
+Wants=bluetooth.service
+After=bluetooth.service
+# Never give up restarting.
+StartLimitIntervalSec=0
+
+[Service]
+User=@USER@
+SupplementaryGroups=video
+ExecStart="@ROOT@/build/Dartomat_detection/detector/dartomat-detector"
+Restart=always
+RestartSec=5
+# 2: the configuration is missing or wrong, trying again doesn't help.
+RestartPreventExitStatus=2
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

@@ -6,7 +6,7 @@ Dartomat app as a scoring board would: `HIT`, `TAKEOUT`, … over Bluetooth
 LE. The protocol is in `../Dartomat_common/protocol/` (shared with the
 app) and described in the app's `PROJECT_PLAN.md`, Phase 3.
 
-Status: **Phases 0 to 3 done, Phase 4 works live on the Pi (accuracy to be measured with more darts), Phases 5 and 6 implemented, to be tried on the Pi with the app.** All decisions are settled;
+Status: **Phases 0 to 3 done, Phase 4 works live on the Pi (accuracy to be measured with more darts), Phases 5 and 6 implemented and working between Pi and Mac, some cases still to be tried live.** All decisions are settled;
 the phases are worked through in order. Check items off as you go.
 
 **Current focus**: the Raspberry Pi is the detection unit; every other
@@ -157,7 +157,9 @@ Requirement (2026-12-21): fully automatic at every start; the user aligns and ma
 - [x] Time from dart to message on the Pi 5: 0.63–0.70 s after the dart came to rest (20 darts, 2026-12-21), of which 0.25 s is the deliberate wait. About 0.4 s on the Mac
 - [x] Keep the pictures of what wasn't recognized (`~/.local/share/dartomat/unclear/`)
 - [ ] Find out why 1 of the 21 darts of the first live test wasn't recognized (21:01:30, third dart next to S19 and S3); needs the pictures of such a case. Possibly solved by the change of line candidates in Phase 5
-- [ ] More recordings, above all thrown darts, close to wires and close to each other: 12 darts are too few to judge the accuracy
+- [x] Third recording, 2026-12-21 22:20: 9 more darts and 3 takeouts, all right. All recordings together: 21 darts and 6 takeouts, none wrong, missed or invented
+- [ ] More recordings, above all doubles, trebles, close to wires and close to each other: even without a mistake 21 darts only show that the error rate is most likely below 14 %; about 100 are needed for 3 %
+- Note: with only two cameras 75 of 81 right in these recordings (80 since the finer lens model, see Phase 7). In the third one both mistakes came from cameras 2 and 3 alone (5–7 mm off towards the 6); without camera 2 or 3 it was all right
 
 ## Phase 5 — Game Events
 
@@ -172,7 +174,7 @@ Requirement (2026-12-21): fully automatic at every start; the user aligns and ma
 - [x] Notice a camera that was moved: after each takeout and whenever the view changes a lot, the calibration is checked in the background and replaced if it is off by more than 2.5 pixels (two calibrations of the same view differ by up to 1). The other cameras carry on
 - [x] Ignore disturbances: light that changes everywhere alike is evened out, a slow change is followed; somebody in front of the board is waited for, and afterwards it goes on where it was
 - [x] Several candidates for the dart's line per camera, chosen by whether three cameras confirm each other. A black barrel in front of a black bed was only recognized by luck before
-- [ ] Try all of this live on the Pi; so far it's tested with recorded and altered pictures only
+- [ ] Try all of this live on the Pi. Darkness is confirmed (2026-12-21); still open: a dart that falls out, a dart that isn't recognized, a moved camera
 
 Codes of the `ERROR` messages: see `DetectorError` in `vision/DartDetector.h`. The app shows their text.
 
@@ -184,10 +186,13 @@ Codes of the `ERROR` messages: see `DetectorError` in `vision/DartDetector.h`. T
 - [x] Respect the notification size (20 bytes by default): split lines into chunks, as the app's simulator already does
 - [x] Handle disconnects: keep running, accept a new connection; keep trying if Bluetooth isn't available
 - Note: Qt's BlueZ backend reports a client only once it reads or writes, not when it enables notifications, and it signals this only via `stateChanged`, never `connected()`. The app therefore sends `HEARTBEAT` right after connecting; the service answers with `CAPABILITIES`.
-- [ ] End-to-end test against the real Dartomat app on each display platform (Pi ↔ Mac, iPad, iPhone, Windows, Android, Linux)
+- [ ] End-to-end test against the real Dartomat app on each display platform (Pi ↔ Mac, iPad, iPhone, Windows, Android, Linux). Pi ↔ Mac works: darts and the "too dark" banner arrive, confirmed 2026-12-21; the others are open
 
 ## Phase 7 — Accuracy & Performance
 
+- [x] Finer lens model (2026-12-21): off-centre lens axis, a second radial and two tangential terms, held back by what is usual for a lens. The simple model was off by up to 3.5 mm at the edge of the board, always in the same places. That turned a double 9 into a miss in the live test at 22:35; with the new model the same measurement lands 0.4 mm inside the double, and the miss and the double 14 next to it stay what they were
+- [x] Result with all recordings: still 21 darts and 6 takeouts right, the three cameras now agree within 0.23 mm on average (before 0.40). With only two cameras 80 of 81 right (before 75)
+- [x] Keep the pictures of darts less than 1 mm from a wire, too, so mistakes like this one can be looked into
 - [ ] Recorded test dataset (via Phase 2 replay) with known correct values (actual sector/ring per dart)
 - [ ] Extend the automatic evaluation: hit rate overall, by sector/ring, typical errors (neighboring sector, wrong ring)
 - [ ] Measure latency (dart at rest → `HIT` sent) and CPU/RAM on the Pi 5
@@ -196,9 +201,11 @@ Codes of the `ERROR` messages: see `DetectorError` in `vision/DartDetector.h`. T
 
 ## Phase 8 — Operation & Delivery
 
-- [ ] Pi: start automatically as a system service (systemd) and restart after crashes
-- [ ] Pi: setup guide/script (install, camera mounting)
-- [ ] Status/diagnostics: is every camera delivering images, calibration OK, BLE connected (log)
+- [x] Pi: system service (systemd) that starts with the Pi and restarts after crashes (`setup/install_service.sh`)
+- [x] Start without waiting for all cameras; missing ones are reported and added later
+- [x] Pi: setup guide (install, camera mounting) in the README
+- [x] Status every ten minutes in the log: frame rate and calibration of every camera, app connected, current problem
+- [ ] Try it on the Pi: switch off and on, pull out a camera, kill the program
 
 ## Phase 9 — All-in-one Mode (Detection inside the App on Mac/Windows/Linux)
 

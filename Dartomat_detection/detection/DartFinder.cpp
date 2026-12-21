@@ -329,6 +329,9 @@ double findWireDistance(const common::BoardPosition &position)
 double findRemovedShare(const std::vector<DartView> &views)
 {
     constexpr double kWireMargin = 3; // mm
+    // Gray levels summed up over the pixels; a dart makes some thousands. Less
+    // is noise, and then a dart that arrived is the likelier story.
+    constexpr double kMinEvidence = 100;
     double removed = 0;
     double added = 0;
     for (const DartView &view : views) {
@@ -368,7 +371,7 @@ double findRemovedShare(const std::vector<DartView> &views)
             (cleared > 0 ? removed : added) += std::abs(cleared);
         }
     }
-    return removed + added > 0 ? removed / (removed + added) : 0;
+    return removed + added > kMinEvidence ? removed / (removed + added) : 0;
 }
 
 std::optional<FoundDart> findDart(const std::vector<DartView> &views, std::string *problem)

@@ -39,6 +39,8 @@ public:
 
     void start();
 
+    bool isAppConnected() const;
+
     // Can be called from any thread.
     void sendMessage(const common::DeviceMessage &message);
 

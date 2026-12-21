@@ -38,9 +38,17 @@ struct FittedModel
     double getError(const Observation &observation) const;
 };
 
+// How much about the lens is worked out along with everything else.
+enum class LensDetail
+{
+    None,
+    Rough, // one value for the distortion
+    Fine
+};
+
 // Improves the model until it matches the observations as well as possible.
 // Observations that are far off (darts, reflections) have little influence.
-void fitModel(FittedModel &model, const std::vector<Observation> &observations, bool fitDistortion);
+void fitModel(FittedModel &model, const std::vector<Observation> &observations, LensDetail detail);
 
 } // namespace dartomat::detection
 

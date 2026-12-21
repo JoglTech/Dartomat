@@ -18,11 +18,11 @@
 namespace dartomat::detection {
 
 // Codes of the ERROR and PROBLEM messages sent to the app. What keeps the
-// detection from working (2, 3, 6, 8) is a PROBLEM; READY follows once there
+// detection from working (1, 2, 3, 6, 8) is a PROBLEM; READY follows once there
 // is none any more.
 enum class DetectorError
 {
-    CameraMissing = 1, // not there at the start
+    CameraMissing = 1, // not there since the start
     CameraLost = 2, // stopped working while running
     NotCalibrated = 3, // can't make out the board; it keeps trying
     DartNotRecognized = 4, // something new is in the board, but its field is unknown
@@ -56,9 +56,14 @@ public:
     // only just) recognized there, to find out why. By default nowhere.
     void setDiagnosticsFolder(const std::filesystem::path &folder);
 
-    // Returns false, after an ERROR message per missing camera, if not all
-    // cameras can be opened.
-    bool start();
+    // If a camera can't be opened, either starts without it and adds it as
+    // soon as it is there, or returns false after an ERROR message for each.
+    enum class MissingCameras
+    {
+        Fail,
+        WaitFor
+    };
+    bool start(MissingCameras missingCameras = MissingCameras::Fail);
     void stop();
     bool isRunning() const;
 

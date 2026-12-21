@@ -353,10 +353,24 @@ void testReplacedModel()
     expectEvents(scene.show("d17") + scene.show("empty"), "HIT 17 DOUBLE; TAKEOUT; ", "and the next round is normal");
 }
 
+void testNoiseIsNoRemoval()
+{
+    // One pixel that changed says nothing about a dart that was pulled out.
+    const JpegSet pictures = load("empty");
+    DartView view { *getModels()[0], decodeFrame({ pictures[0], {} }), decodeFrame({ pictures[0], {} }), {}, 0 };
+    view.change.mask = cv::Mat1b::zeros(view.before.size());
+    const cv::Point2d place = view.model.project(common::boardPositionAt(130, 0));
+    // Only every other pixel is looked at.
+    const cv::Point pixel(2 * cvRound(place.x / 2), 2 * cvRound(place.y / 2));
+    view.change.mask(pixel) = 255;
+    view.before.at<cv::Vec3b>(pixel) += cv::Vec3b(40, 40, 40);
+    expect(findRemovedShare({ view }) == 0, "noise isn't a removed dart");
+}
+
 void testDiagnostics()
 {
     const TemporaryFolder folder;
-    for (int day = 10; day < 40; ++day) {
+    for (int day = 10; day < 70; ++day) {
         std::filesystem::create_directories(folder.getPath() / ("2020-01-" + std::to_string(day) + "_00-00-00"));
     }
     std::filesystem::create_directories(folder.getPath() / "somebody else's");
@@ -382,7 +396,7 @@ void testDiagnostics()
             expect(readFile(entry.path() / "description.txt").starts_with("Not recognized: "), "with a description");
         }
     }
-    expect(cases == 31 && !std::filesystem::exists(folder.getPath() / "2020-01-10_00-00-00"),
+    expect(cases == 61 && !std::filesystem::exists(folder.getPath() / "2020-01-10_00-00-00"),
            "only the oldest case is deleted");
     expect(std::filesystem::exists(folder.getPath() / "somebody else's"), "and nothing else");
 }
@@ -474,6 +488,7 @@ int main(int argc, char *argv[])
     if (part.empty() || part == "unclear") {
         testUnrecognizedDart();
         testDisturbedView();
+        testNoiseIsNoRemoval();
         testDiagnostics();
     }
     if (part.empty() || part == "detector") {

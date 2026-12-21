@@ -135,6 +135,11 @@ void testModel()
     const CameraModel model = cameraAt({ -300, -180, 240 }, 700, 0.05);
     expect(largestDifference(model, model) < 1e-6, "board to picture and back");
     expect(cv::norm(model.getCameraPosition() - cv::Vec3d(-300, -180, 240)) < 1e-9, "the camera's position");
+    CameraModel lens = model;
+    lens.centerOffset = { -18, 6 };
+    lens.outerDistortion = -0.2;
+    lens.tangentialDistortion = { 0.002, 0.004 };
+    expect(largestDifference(lens, lens) < 1e-3, "and back with every kind of distortion");
     const ViewRay ray = model.getViewRay(model.project(cv::Vec3d(50, 60, 20)));
     expect(cv::norm((cv::Vec3d(50, 60, 20) - ray.origin).cross(ray.direction)) < 1e-6,
            "a line of sight passes through what is seen");
@@ -145,11 +150,16 @@ void testModel()
 
 void testDrawnBoard()
 {
+    CameraModel cheapLens = cameraAt({ 300, -180, 240 }, 700, 0.12);
+    cheapLens.centerOffset = { -18, 6 };
+    cheapLens.outerDistortion = -0.2;
+    cheapLens.tangentialDistortion = { 0.002, 0.004 };
     const std::vector<CameraModel> cameras {
         cameraAt({ -300, -180, 240 }, 700, 0.05), // like ours
         cameraAt({ 0, 330, 250 }, 720, 0), // from above
         cameraAt({ 350, 100, 350 }, 800, -0.08), // from the right, farther away
         cameraAt({ 40, -60, 600 }, 1000, 0), // nearly from the front
+        cheapLens,
     };
     for (std::size_t i = 0; i < cameras.size(); ++i) {
         const std::string name = "drawn board " + std::to_string(i + 1);
@@ -157,7 +167,7 @@ void testDrawnBoard()
         expect(result.calibration.has_value(), name + " is recognized: " + result.problem);
         if (result.calibration) {
             const double difference = largestDifference(cameras[i], result.calibration->model);
-            expect(difference < 1, name + " is off by " + std::to_string(difference) + " mm");
+            expect(difference < 0.5, name + " is off by " + std::to_string(difference) + " mm");
         }
     }
 }

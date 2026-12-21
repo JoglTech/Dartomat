@@ -166,6 +166,27 @@ void testDetectorReportsCameras()
     expect(!detector.isRunning(), "stops");
 }
 
+void testDetectorWaitsForCameras()
+{
+    const TwoCameras two;
+    two.second->available = false;
+    Logger logger(LogLevel::Error, false);
+    DartDetector detector(two.create(), logger);
+    MessageLog log;
+    detector.setMessageHandler([&log](const common::DeviceMessage &message) { log.add(message); });
+
+    expect(detector.start(DartDetector::MissingCameras::WaitFor), "starts without the missing camera");
+    expect(waitUntil([&] { return log.get().size() == 1; }), "that is reported");
+    const auto problem = detector.getProblem();
+    expect(problem && problem->getType() == common::DeviceMessageType::Problem && problem->getErrorCode() == 1
+               && problem->getErrorMessage().find("cam2") != std::string::npos,
+           "as a lasting problem");
+    expect(waitUntil([&] { return detector.getCameras().getStats(0).frames > 10; }), "the other one works");
+    two.second->available = true;
+    expect(waitUntil([&] { return detector.getCameras().getStats(1).frames > 10; }), "the missing one is added later");
+    detector.stop();
+}
+
 } // namespace
 
 int main()
@@ -175,5 +196,6 @@ int main()
     testLostCameraRecovers();
     testStopWhileCameraIsLost();
     testDetectorReportsCameras();
+    testDetectorWaitsForCameras();
     return reportResult();
 }

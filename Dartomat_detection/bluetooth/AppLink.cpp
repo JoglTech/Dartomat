@@ -46,6 +46,11 @@ void AppLink::start()
     mPeripheral->start();
 }
 
+bool AppLink::isAppConnected() const
+{
+    return mPeripheral->isClientSubscribed();
+}
+
 void AppLink::sendMessage(const common::DeviceMessage &message)
 {
     QMetaObject::invokeMethod(this, [this, message] { send(message, LogLevel::Info); }, Qt::QueuedConnection);

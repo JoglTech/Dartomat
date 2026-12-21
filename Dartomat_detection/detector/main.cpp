@@ -13,6 +13,7 @@
 #include <iomanip>
 #include <iostream>
 #include <sstream>
+#include <vector>
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -44,6 +45,7 @@ namespace {
 constexpr int kCheckDurationMs = 5000;
 constexpr int kCalibrationTimeoutMs = 15000; // from the start of the check
 constexpr int kFinishedCheckIntervalMs = 100;
+constexpr int kStatusIntervalMs = 10 * 60 * 1000;
 // Slower than this share of the configured frame rate fails the check.
 constexpr double kMinFrameRateShare = 0.9;
 
@@ -169,6 +171,47 @@ bool reportCalibration(const DartDetector &detector, const std::filesystem::path
     return allGood;
 }
 
+// One line for the log every now and then: does everything still work?
+class StatusReport
+{
+public:
+    StatusReport(const DartDetector &detector, const AppLink *link, Logger &logger)
+        : mDetector(detector)
+        , mLink(link)
+        , mLogger(logger)
+        , mFrames(detector.getCameras().getCameraCount(), 0)
+    {
+        mElapsed.start();
+    }
+
+    void write()
+    {
+        const double seconds = static_cast<double>(mElapsed.restart()) / 1000.0;
+        std::ostringstream text;
+        text << std::fixed << std::setprecision(1) << "Status: ";
+        const CameraGroup &cameras = mDetector.getCameras();
+        for (std::size_t i = 0; i < cameras.getCameraCount(); ++i) {
+            const std::uint64_t frames = cameras.getStats(i).frames;
+            text << cameras.getCameraName(i) << " " << static_cast<double>(frames - mFrames[i]) / seconds << " fps"
+                 << (mDetector.getCalibration(i) ? "" : " not calibrated") << ", ";
+            mFrames[i] = frames;
+        }
+        if (mLink) {
+            text << (mLink->isAppConnected() ? "app connected, " : "no app, ");
+        }
+        const auto problem = mDetector.getProblem();
+        text << (problem ? "problem: " + problem->getErrorMessage() : "no problem");
+        mLogger.info(text.str());
+    }
+
+private:
+    const DartDetector &mDetector;
+    const AppLink *mLink;
+    Logger &mLogger;
+    std::vector<std::uint64_t> mFrames; // per camera, at the last report
+    QElapsedTimer mElapsed;
+};
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -257,7 +300,8 @@ int main(int argc, char *argv[])
         }
     });
     detector.setDiagnosticsFolder((dataFolder() + QStringLiteral("/unclear")).toStdString());
-    if (!detector.start()) {
+    // After switching on the Pi the cameras may take a moment.
+    if (!detector.start(checking ? DartDetector::MissingCameras::Fail : DartDetector::MissingCameras::WaitFor)) {
         return kExitCameraProblem;
     }
     if (link) {
@@ -287,6 +331,12 @@ int main(int argc, char *argv[])
         logger.info("Checking the cameras for " + std::to_string(kCheckDurationMs / 1000) + " seconds");
     } else if (!checking) {
         logger.info("Running, stop with Ctrl+C");
+    }
+    StatusReport status(detector, link.get(), logger);
+    QTimer statusTimer;
+    QObject::connect(&statusTimer, &QTimer::timeout, &app, [&status] { status.write(); });
+    if (!checking) {
+        statusTimer.start(kStatusIntervalMs);
     }
 
     const int exitCode = app.exec();

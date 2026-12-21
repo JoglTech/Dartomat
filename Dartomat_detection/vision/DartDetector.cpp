@@ -18,6 +18,8 @@ constexpr int kFailuresUntilError = 5;
 
 // Darts are usually seen within half a millimetre.
 constexpr double kDoubtfulDisagreement = 1.0; // mm
+// Nearer to a wire a small error of the measurement changes the score.
+constexpr double kCloseToWire = 1.0; // mm
 
 // In dim light the reason why a camera can't be calibrated keeps changing.
 constexpr int kDarkFailures = 10;
@@ -60,17 +62,17 @@ void DartDetector::setDiagnosticsFolder(const std::filesystem::path &folder)
     mDiagnosticsFolder = folder;
 }
 
-bool DartDetector::start()
+bool DartDetector::start(MissingCameras missingCameras)
 {
     if (mRunning) {
         return true;
     }
 
     const std::vector<std::size_t> failed = mCameras.open();
-    for (const std::size_t camera : failed) {
-        emitError(DetectorError::CameraMissing, "Camera " + mCameras.getCameraName(camera) + " not available");
-    }
-    if (!failed.empty()) {
+    if (!failed.empty() && missingCameras == MissingCameras::Fail) {
+        for (const std::size_t camera : failed) {
+            emitError(DetectorError::CameraMissing, "Camera " + mCameras.getCameraName(camera) + " not available");
+        }
         mCameras.stop();
         return false;
     }
@@ -85,7 +87,7 @@ bool DartDetector::start()
         mRestless = false;
     }
     mDetection.start();
-    mCameras.start();
+    mCameras.start(); // reports the ones that failed and keeps opening them
     mCalibration.start();
     mRunning = true;
     return true;
@@ -123,11 +125,16 @@ void DartDetector::onCameraStatusChanged(std::size_t camera, bool working)
 {
     const std::string name = mCameras.getCameraName(camera);
     if (working) {
-        mLogger.info("Camera \"" + name + "\" works again");
+        mLogger.info("Camera \"" + name + "\" works");
         mCalibration.recalibrate(camera); // it may have been moved
         return;
     }
     mDetection.setModel(camera, std::nullopt); // the others carry on
+    if (mCameras.getStats(camera).frames == 0) {
+        mLogger.error("Camera \"" + name + "\" isn't available, waiting for it");
+        setCameraProblem(camera, makeProblem(DetectorError::CameraMissing, "Camera " + name + " not available"));
+        return;
+    }
     mLogger.error("Camera \"" + name + "\" stopped delivering pictures, trying to reopen it");
     setCameraProblem(camera, makeProblem(DetectorError::CameraLost, "Camera " + name + " stopped working"));
 }
@@ -177,8 +184,11 @@ void DartDetector::onCalibrationResult(std::size_t camera, const CalibrationResu
 void DartDetector::onBoardEvent(const BoardEvent &event)
 {
     // How far the cameras are ahead of what is reported here.
-    const auto delay = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::max(mCameras.getLatestFrame(0).timestamp - event.timestamp, std::chrono::microseconds(0)));
+    std::chrono::microseconds latest = event.timestamp;
+    for (std::size_t i = 0; i < mCameras.getCameraCount(); ++i) {
+        latest = std::max(latest, mCameras.getStats(i).lastTimestamp);
+    }
+    const auto delay = std::chrono::duration_cast<std::chrono::milliseconds>(latest - event.timestamp);
     std::ostringstream text;
     text << std::fixed << std::setprecision(1);
     switch (event.type) {
@@ -239,7 +249,7 @@ void DartDetector::onBoardEvent(const BoardEvent &event)
             emitError(DetectorError::DartUncertain, "Close to a wire, please check the last dart");
         }
     }
-    if (event.dart.disagreement > kDoubtfulDisagreement) {
+    if (event.dart.disagreement > kDoubtfulDisagreement || event.dart.wireDistance < kCloseToWire) {
         saveDiagnostics(event, mDiagnosticsFolder, mLogger);
     }
 }

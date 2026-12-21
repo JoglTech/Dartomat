@@ -264,7 +264,8 @@ CalibrationResult findCalibration(const cv::Mat &picture)
     for (const CameraModel &rough : findRoughModels(balanced, center)) {
         FittedModel candidate { alignSectors(images.gray, rough) };
         for (const double reach : { 12.0, 8.0, 5.0 }) {
-            fitModel(candidate, findEdges(images, candidate.camera, reach).getObservations(), reach < 12);
+            fitModel(candidate, findEdges(images, candidate.camera, reach).getObservations(),
+                     reach < 12 ? LensDetail::Rough : LensDetail::None);
         }
         const EdgeCount good = countGoodEdges(findEdges(images, candidate.camera, 5), candidate);
         // The wires match at any size, only the rings tell the right one.
@@ -280,7 +281,7 @@ CalibrationResult findCalibration(const cv::Mat &picture)
     EdgeSearch search;
     for (int i = 0; i < 3; ++i) {
         search = findEdges(images, best.camera, 4);
-        fitModel(best, search.getObservations(), true);
+        fitModel(best, search.getObservations(), LensDetail::Fine);
     }
 
     CameraCalibration calibration;

@@ -259,7 +259,7 @@ CameraModel modelFrom(const cv::Matx33d &homography, const cv::Size &pictureSize
         }
     }
     FittedModel fitted { model };
-    fitModel(fitted, observations, false);
+    fitModel(fitted, observations, LensDetail::None);
     return fitted.camera;
 }
 

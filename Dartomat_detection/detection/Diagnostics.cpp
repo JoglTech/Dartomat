@@ -13,7 +13,7 @@ namespace dartomat::detection {
 
 namespace {
 
-constexpr std::size_t kMaxCases = 30; // about 1 MB each
+constexpr std::size_t kMaxCases = 60; // about 1 MB each
 constexpr const char *kNameFormat = "%Y-%m-%d_%H-%M-%S";
 constexpr std::size_t kNameLength = 19;
 
@@ -62,7 +62,8 @@ void saveDiagnostics(const BoardEvent &event, const std::filesystem::path &folde
         } else {
             description << (event.type == BoardEventType::Dart ? "Dart" : "Dart removed") << " at ("
                         << event.dart.position.x << ", " << event.dart.position.y << ") mm, seen by "
-                        << event.dart.cameras << " cameras, off by " << event.dart.disagreement << " mm\n";
+                        << event.dart.cameras << " cameras, off by " << event.dart.disagreement << " mm, "
+                        << event.dart.wireDistance << " mm to the nearest wire\n";
         }
         for (const DartView &view : event.views) {
             const std::string camera = "camera" + std::to_string(view.camera + 1);
