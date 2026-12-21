@@ -6,7 +6,7 @@ Dartomat app as a scoring board would: `HIT`, `TAKEOUT`, … over Bluetooth
 LE. The protocol is in `../Dartomat_common/protocol/` (shared with the
 app) and described in the app's `PROJECT_PLAN.md`, Phase 3.
 
-Status: **Phases 0 to 2 done, Phase 3 done on the Mac, to be confirmed on the Pi.** All decisions are settled;
+Status: **Phases 0 to 3 done, Phase 4 is next** (needs a longer recording first). All decisions are settled;
 the phases are worked through in order. Check items off as you go.
 
 **Current focus**: the Raspberry Pi is the detection unit; every other
@@ -138,7 +138,7 @@ Requirement (2026-12-21): fully automatic at every start; the user aligns and ma
 - [x] Reject bad results: too few edges, not visible all around the board, error too large, or numbers not readable. Then `ERROR 3` after five failed attempts
 - [x] Control pictures and the remaining error with `--check`
 - [x] Tested with 30 pictures (all three cameras, exposures 166 to 2000, with and without darts): all calibrated, remaining error 0.35–0.7 mm. The lines of sight to three darts, read off by eye, meet within 3 mm
-- [ ] Confirm on the Pi: `--check` passes, the control pictures look right, time needed
+- [x] Confirmed on the Pi 2026-12-21: all three cameras calibrate themselves with darts in the board, the control pictures are right (the time needed on the Pi is measured in Phase 7)
 
 ## Phase 4 — Detection Pipeline
 
