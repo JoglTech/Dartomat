@@ -14,6 +14,13 @@ cv::Mat1b findBoardRegion(const CameraModel &model, double height, int reduction
 // Enough to contain a dart in the board, but not much of the room.
 inline constexpr double kDartSpace = 150; // mm
 
+// The brightness (0 to 255) of the white beds, roughly.
+int findWhiteLevel(const cv::Mat &picture, const cv::Mat1b &region);
+
+// The first picture (BGR) in the light of the second one, so that a lamp
+// or the sun doesn't look like a change of the board.
+cv::Mat matchBrightness(const cv::Mat &picture, const cv::Mat &target, const cv::Mat1b &region);
+
 // Where two pictures (BGR) differ within the region, without noise.
 struct PictureChange
 {

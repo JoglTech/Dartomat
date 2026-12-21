@@ -5,5 +5,6 @@ target_compile_definitions(dartomat-detector PRIVATE
 )
 
 target_link_libraries(dartomat-detector PRIVATE
+    DartomatDetectionBluetooth
     DartomatDetectionHost
 )

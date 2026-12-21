@@ -57,7 +57,7 @@ void saveDiagnostics(const BoardEvent &event, const std::filesystem::path &folde
     try {
         std::filesystem::create_directories(target);
         std::ofstream description(target / "description.txt");
-        if (event.type == BoardEventType::Unclear) {
+        if (event.type != BoardEventType::Dart && event.type != BoardEventType::DartRemoved) {
             description << "Not recognized: " << event.problem << "\n";
         } else {
             description << (event.type == BoardEventType::Dart ? "Dart" : "Dart removed") << " at ("

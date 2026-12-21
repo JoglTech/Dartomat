@@ -1,4 +1,4 @@
-#include "BlePeripheral.h"
+#include "bluetooth/BlePeripheral.h"
 
 #include <QBluetoothUuid>
 #include <QLowEnergyAdvertisingData>
@@ -18,6 +18,7 @@ const QBluetoothUuid kRxCharacteristicUuid(QStringLiteral("{6E400002-B5A3-F393-E
 const QBluetoothUuid kTxCharacteristicUuid(QStringLiteral("{6E400003-B5A3-F393-E0A9-E50E24DCCA9E}"));
 
 constexpr int kSubscribeFallbackMs = 1500;
+constexpr int kRetryMs = 10000;
 constexpr int kMaxValueLength = 512;
 
 QLowEnergyServiceData makeUartService()
@@ -45,7 +46,7 @@ QLowEnergyServiceData makeUartService()
 } // namespace
 
 BlePeripheral::BlePeripheral(const QString &advertisedName, QObject *parent)
-    : QObject(parent)
+    : LinePeripheral(parent)
     , mAdvertisedName(advertisedName)
     , mClientConnected(false)
     , mSubscribed(false)
@@ -53,6 +54,9 @@ BlePeripheral::BlePeripheral(const QString &advertisedName, QObject *parent)
     mSubscribeFallbackTimer.setSingleShot(true);
     mSubscribeFallbackTimer.setInterval(kSubscribeFallbackMs);
     connect(&mSubscribeFallbackTimer, &QTimer::timeout, this, &BlePeripheral::markSubscribed);
+    mRetryTimer.setSingleShot(true);
+    mRetryTimer.setInterval(kRetryMs);
+    connect(&mRetryTimer, &QTimer::timeout, this, &BlePeripheral::setUpController);
 }
 
 BlePeripheral::~BlePeripheral() = default;
@@ -102,12 +106,14 @@ void BlePeripheral::setUpController()
             });
     connect(mController.get(), &QLowEnergyController::disconnected, this, &BlePeripheral::onDisconnected);
     connect(mController.get(), &QLowEnergyController::errorOccurred, this, [this](QLowEnergyController::Error error) {
-        emit errorOccurred(QStringLiteral("Bluetooth controller error %1").arg(static_cast<int>(error)));
+        onError(QStringLiteral("Bluetooth controller error %1").arg(static_cast<int>(error)));
     });
 
     mService.reset(mController->addService(makeUartService()));
     if (!mService) {
-        emit errorOccurred(QStringLiteral("Could not add the UART service"));
+        if (!mRetryTimer.isActive()) { // otherwise the controller has already told why
+            onError(QStringLiteral("Could not add the UART service"));
+        }
         return;
     }
     connect(mService.get(), &QLowEnergyService::descriptorWritten, this, &BlePeripheral::onDescriptorWritten);
@@ -123,7 +129,17 @@ void BlePeripheral::setUpController()
     scanResponse.setLocalName(mAdvertisedName);
 
     mController->startAdvertising(QLowEnergyAdvertisingParameters(), advertising, scanResponse);
-    emit advertisingStarted();
+    if (!mRetryTimer.isActive()) { // it may have failed right away
+        emit advertisingStarted();
+    }
+}
+
+void BlePeripheral::onError(const QString &message)
+{
+    emit errorOccurred(message);
+    if (!mClientConnected) {
+        mRetryTimer.start();
+    }
 }
 
 void BlePeripheral::onConnected()
@@ -132,6 +148,7 @@ void BlePeripheral::onConnected()
         return;
     }
     mClientConnected = true;
+    mRetryTimer.stop();
     emit clientConnected();
     mSubscribeFallbackTimer.start();
 }

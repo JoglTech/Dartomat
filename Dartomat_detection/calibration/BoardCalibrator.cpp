@@ -13,6 +13,7 @@
 #include "calibration/ModelFitter.h"
 #include "calibration/NumberRing.h"
 #include "calibration/RoughBoardFinder.h"
+#include "detection/PictureChange.h"
 
 namespace dartomat::detection {
 
@@ -237,7 +238,9 @@ EdgeCount countGoodEdges(const EdgeSearch &search, const FittedModel &model)
 
 } // namespace
 
-CalibrationResult calibrateCamera(const cv::Mat &picture)
+namespace {
+
+CalibrationResult findCalibration(const cv::Mat &picture)
 {
     if (picture.empty() || picture.type() != CV_8UC3) {
         return { std::nullopt, "no usable picture" };
@@ -305,6 +308,20 @@ CalibrationResult calibrateCamera(const cv::Mat &picture)
     }
     calibration.model = best.camera.withBoardTurned(reading.steps * common::kSectorAngle);
     return { calibration, {} };
+}
+
+} // namespace
+
+CalibrationResult calibrateCamera(const cv::Mat &picture)
+{
+    // Dark pictures often work, so this is only an explanation.
+    constexpr int kDarkWhiteLevel = 25;
+    CalibrationResult result = findCalibration(picture);
+    if (!result.calibration && !picture.empty() && picture.type() == CV_8UC3
+        && findWhiteLevel(picture, cv::Mat1b(picture.size(), 255)) < kDarkWhiteLevel) {
+        result.problem = "the picture is too dark";
+    }
+    return result;
 }
 
 } // namespace dartomat::detection

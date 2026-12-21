@@ -20,7 +20,7 @@ namespace dartomat::detection {
 class AutoCalibration
 {
 public:
-    // Called after every attempt, on the calibration's thread.
+    // Called after every attempt to calibrate, on the calibration's thread.
     using ResultHandler = std::function<void(std::size_t camera, const CalibrationResult &result)>;
 
     // The cameras must outlive the calibration.
@@ -38,6 +38,11 @@ public:
     // camera may have been moved.
     void recalibrate(std::size_t camera);
 
+    // Checks in the background whether the cameras are still where they were
+    // and replaces the calibration of those that aren't. The old one stays
+    // in use until then. Reports only what was replaced.
+    void verify();
+
     std::optional<CameraCalibration> getCalibration(std::size_t camera) const;
     bool isComplete() const;
 
@@ -46,12 +51,16 @@ private:
     {
         std::optional<CameraCalibration> calibration;
         std::optional<std::chrono::microseconds> usedPicture; // don't try the same one again
-        int request = 0; // tells whether recalibrate() was called meanwhile
+        int request = 0; // tells whether recalibrate() or verify() was called meanwhile
+        int checksLeft = 0; // how often verify() may still try
+        std::optional<CameraCalibration> candidate; // what a check found, to be confirmed by another picture
     };
 
     void run();
     void calibrate(std::size_t camera);
+    void check(std::size_t camera, const CalibrationResult &result);
     bool isCompleteLocked() const;
+    bool isIdleLocked() const;
 
     const CameraGroup &mCameras;
     std::chrono::milliseconds mRetryInterval;

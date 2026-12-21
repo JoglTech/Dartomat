@@ -6,7 +6,7 @@ Dartomat app as a scoring board would: `HIT`, `TAKEOUT`, … over Bluetooth
 LE. The protocol is in `../Dartomat_common/protocol/` (shared with the
 app) and described in the app's `PROJECT_PLAN.md`, Phase 3.
 
-Status: **Phases 0 to 3 done, Phase 4 works live on the Pi (accuracy to be measured with more darts).** All decisions are settled;
+Status: **Phases 0 to 3 done, Phase 4 works live on the Pi (accuracy to be measured with more darts), Phases 5 and 6 implemented, to be tried on the Pi with the app.** All decisions are settled;
 the phases are worked through in order. Check items off as you go.
 
 **Current focus**: the Raspberry Pi is the detection unit; every other
@@ -41,18 +41,19 @@ Dartomat/
 └── Dartomat_detection/     the detection
     ├── detection/          noticing changes, finding the dart, following the board
     ├── vision/             OpenCV: camera capture, recording/replay, detection pipeline, game events
+    ├── bluetooth/          link to the app: BLE peripheral, handshake, heartbeat
     ├── config/             settings (struct + JSON file)
     ├── logging/            log to console and file
     ├── recording/          saving and replaying camera pictures
     ├── host/               what the command-line programs share
-    ├── detector/           Pi service: Qt Core + BLE peripheral
+    ├── detector/           the program for the Pi
     ├── calibration/        automatic calibration: camera model, finding the board, reading the number ring
     ├── setup/              Pi install and camera check scripts
     ├── tools/              small standalone helpers (e.g. ble_check)
     └── tests/
 ```
 
-`calibration/`, `detection/`, `vision/`, `recording/`, `logging/` and the settings struct form the library `DartomatDetection`; reading the JSON file is a separate small library (`DartomatDetectionConfig`, Qt Core); `detector/` and later the app are its hosts. Include paths are relative to each project's folder (`"protocol/…"`, `"vision/…"`), so **top-level folder names must be unique across the three projects** (the app already uses `core/`, `device/`, `storage/`, `app/`).
+`calibration/`, `detection/`, `vision/`, `recording/`, `logging/` and the settings struct form the library `DartomatDetection`; reading the JSON file is a separate small library (`DartomatDetectionConfig`, Qt Core), and so is `bluetooth/` (`DartomatDetectionBluetooth`); `detector/` and later the app are its hosts. Include paths are relative to each project's folder (`"protocol/…"`, `"vision/…"`), so **top-level folder names must be unique across the three projects** (the app already uses `core/`, `device/`, `storage/`, `app/`).
 
 Pi build: `cmake -S . -B build -DDARTOMAT_BUILD_APP=OFF -DDARTOMAT_BUILD_DETECTION=ON`.
 
@@ -155,27 +156,33 @@ Requirement (2026-12-21): fully automatic at every start; the user aligns and ma
 - [x] Live on the Pi: the user threw darts and noticed no errors, 2026-12-21
 - [x] Time from dart to message on the Pi 5: 0.63–0.70 s after the dart came to rest (20 darts, 2026-12-21), of which 0.25 s is the deliberate wait. About 0.4 s on the Mac
 - [x] Keep the pictures of what wasn't recognized (`~/.local/share/dartomat/unclear/`)
-- [ ] Find out why 1 of the 21 darts of the first live test wasn't recognized (21:01:30, third dart next to S19 and S3); needs the pictures of such a case
+- [ ] Find out why 1 of the 21 darts of the first live test wasn't recognized (21:01:30, third dart next to S19 and S3); needs the pictures of such a case. Possibly solved by the change of line candidates in Phase 5
 - [ ] More recordings, above all thrown darts, close to wires and close to each other: 12 darts are too few to judge the accuracy
 
 ## Phase 5 — Game Events
 
-- [ ] Count darts per turn (1–3 darts on the board)
-- [x] Takeout detection: board looks empty again → `TAKEOUT`, new reference image (done with Phase 4). A single dart that falls out or is removed isn't reported as a hit
-- [ ] Tell the app when a single dart was removed (the protocol has no message for it yet), and decide what happens to a dart that couldn't be recognized
+- [x] Count the darts in the board (log only; the app counts the darts of a turn itself)
+- [x] Takeout detection: board looks empty again → `TAKEOUT`, new reference image (done with Phase 4). Also if the board was never seen empty in this light, or there were darts in it at the start
+- [x] A dart that is removed isn't reported as a hit. If the others stay in for 5 s or the next dart is thrown, it fell out → `ERROR 5`; the player corrects the score in the app
+- [x] Something of a dart's size that isn't recognized as one → `ERROR 4`, the player enters it in the app
 - [x] Bounce-out: reports nothing (the app counts it as a miss on "Next"/takeout). A dart stuck outside the double ring is reported as `HIT 0 MISS`
-- [ ] Error cases → `ERROR <code> <text>`: image too dark, low confidence (camera failed and calibration missing exist already)
-- [ ] Notice a camera that was moved while running (e.g. check the calibration after each takeout) and recalibrate it
-- [ ] Ignore disturbances: people walking past, shadows, changing light
+- [x] Too dark for 3 s → `ERROR 6`; it goes on by itself when there is light again
+- [x] Low confidence: the cameras disagree by more than 1 mm and by more than the distance to the wire → `HIT` followed by `ERROR 7`
+- [x] Notice a camera that was moved: after each takeout and whenever the view changes a lot, the calibration is checked in the background and replaced if it is off by more than 2.5 pixels (two calibrations of the same view differ by up to 1). The other cameras carry on
+- [x] Ignore disturbances: light that changes everywhere alike is evened out, a slow change is followed; somebody in front of the board is waited for, and afterwards it goes on where it was
+- [x] Several candidates for the dart's line per camera, chosen by whether three cameras confirm each other. A black barrel in front of a black bed was only recognized by luck before
+- [ ] Try all of this live on the Pi; so far it's tested with recorded and altered pictures only
+
+Codes of the `ERROR` messages: see `DetectorError` in `vision/DartDetector.h`. The app shows their text.
 
 ## Phase 6 — Bluetooth LE Link to the App
 
-- [ ] BLE peripheral with the Nordic UART Service (UUIDs as in the app's `BluetoothManager`)
-- [ ] Advertising under a recognizable name, e.g. "Dartomat Board"
-- [ ] Send `CAPABILITIES` on connect, `HEARTBEAT` periodically, `HIT`/`TAKEOUT`/`ERROR` on events
-- [ ] Respect the notification size (20 bytes by default): split lines into chunks, as the app's simulator already does
-- [ ] Handle disconnects: keep running, accept a new connection
-- Note: Qt's BlueZ backend reports a client only once it reads or writes, not when it enables notifications, and it signals this only via `stateChanged`, never `connected()`. The app therefore sends `HEARTBEAT` right after connecting; the service should answer with `CAPABILITIES`.
+- [x] BLE peripheral with the Nordic UART Service (`bluetooth/BlePeripheral`, taken over from the check tool of Phase 0)
+- [x] Advertising under a recognizable name (`boardName`, "Dartomat Board" by default)
+- [x] Send `CAPABILITIES` on connect, `HEARTBEAT` every 5 s, `HIT`/`TAKEOUT`/`ERROR` on events (`bluetooth/AppLink`). An app that connects is also told about cameras that don't work
+- [x] Respect the notification size (20 bytes by default): split lines into chunks, as the app's simulator already does
+- [x] Handle disconnects: keep running, accept a new connection; keep trying if Bluetooth isn't available
+- Note: Qt's BlueZ backend reports a client only once it reads or writes, not when it enables notifications, and it signals this only via `stateChanged`, never `connected()`. The app therefore sends `HEARTBEAT` right after connecting; the service answers with `CAPABILITIES`.
 - [ ] End-to-end test against the real Dartomat app on each display platform (Pi ↔ Mac, iPad, iPhone, Windows, Android, Linux)
 
 ## Phase 7 — Accuracy & Performance

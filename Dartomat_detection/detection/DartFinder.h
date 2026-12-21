@@ -34,6 +34,9 @@ struct FoundDart
     bool removed = false; // it was there before and is gone now
 };
 
+// More changed pixels on the board than this in one camera are no dart.
+inline constexpr int kMaxDartPixels = 14000;
+
 // Finds the one dart that was added or removed between the pictures.
 //
 // Each camera shows the dart's axis as a line, and thereby a plane in space
@@ -43,6 +46,11 @@ struct FoundDart
 // look like exactly one dart in at least two cameras; the problem then says
 // why, for the log.
 std::optional<FoundDart> findDart(const std::vector<DartView> &views, std::string *problem = nullptr);
+
+// Whether things appeared on the board (0) or disappeared from it (1). The
+// empty board's black and white beds are known, so the picture that deviates
+// more from them where something changed is the one with the darts.
+double findRemovedShare(const std::vector<DartView> &views);
 
 } // namespace dartomat::detection
 

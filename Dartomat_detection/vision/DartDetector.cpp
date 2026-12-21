@@ -58,8 +58,7 @@ bool DartDetector::start()
 
     const std::vector<std::size_t> failed = mCameras.open();
     for (const std::size_t camera : failed) {
-        emitMessage(common::DeviceMessage::error(static_cast<int>(DetectorError::CameraMissing),
-                                                 "Camera " + mCameras.getCameraName(camera) + " not available"));
+        emitError(DetectorError::CameraMissing, "Camera " + mCameras.getCameraName(camera) + " not available");
     }
     if (!failed.empty()) {
         mCameras.stop();
@@ -67,6 +66,10 @@ bool DartDetector::start()
     }
 
     mFailedCalibrations.assign(mCameras.getCameraCount(), 0);
+    {
+        const std::lock_guard lock(mProblemMutex);
+        mOpenProblems.assign(mCameras.getCameraCount(), std::nullopt);
+    }
     mDetection.start();
     mCameras.start();
     mCalibration.start();
@@ -112,8 +115,9 @@ void DartDetector::onCameraStatusChanged(std::size_t camera, bool working)
     }
     mDetection.setModel(camera, std::nullopt); // the others carry on
     mLogger.error("Camera \"" + name + "\" stopped delivering pictures, trying to reopen it");
-    emitMessage(common::DeviceMessage::error(static_cast<int>(DetectorError::CameraLost),
-                                             "Camera " + name + " stopped working"));
+    const std::string text = "Camera " + name + " stopped working";
+    setOpenProblem(camera, common::DeviceMessage::error(static_cast<int>(DetectorError::CameraLost), text));
+    emitError(DetectorError::CameraLost, text);
 }
 
 void DartDetector::onCalibrationResult(std::size_t camera, const CalibrationResult &result)
@@ -122,6 +126,10 @@ void DartDetector::onCalibrationResult(std::size_t camera, const CalibrationResu
     int &failures = mFailedCalibrations[camera];
     if (result.calibration) {
         failures = 0;
+        setOpenProblem(camera, std::nullopt);
+        if (result.moved) {
+            mLogger.warning("Camera \"" + name + "\" was moved");
+        }
         mDetection.setModel(camera, result.calibration->model);
         const cv::Vec3d position = result.calibration->model.getCameraPosition();
         std::ostringstream text;
@@ -138,8 +146,9 @@ void DartDetector::onCalibrationResult(std::size_t camera, const CalibrationResu
         mLogger.warning("Camera \"" + name + "\" not calibrated yet: " + result.problem + "; trying again");
     } else if (failures == kFailuresUntilError) {
         mLogger.error("Camera \"" + name + "\" still not calibrated: " + result.problem);
-        emitMessage(common::DeviceMessage::error(static_cast<int>(DetectorError::NotCalibrated),
-                                                 "Camera " + name + ": " + result.problem));
+        const std::string text = "Camera " + name + ": " + result.problem;
+        setOpenProblem(camera, common::DeviceMessage::error(static_cast<int>(DetectorError::NotCalibrated), text));
+        emitError(DetectorError::NotCalibrated, text);
     }
 }
 
@@ -154,16 +163,32 @@ void DartDetector::onBoardEvent(const BoardEvent &event)
     case BoardEventType::Takeout:
         mLogger.debug("The board is empty again");
         emitMessage(common::DeviceMessage::takeout());
+        mCalibration.verify(); // whoever pulled the darts may have touched a camera
+        return;
+    case BoardEventType::DartsRemoved:
+        mLogger.info("Several darts were removed");
+        return;
+    case BoardEventType::DartFellOut:
+        emitError(DetectorError::DartFellOut, "A dart fell out, please check the score");
         return;
     case BoardEventType::Unclear:
         mLogger.warning("Something on the board changed that isn't recognized as a dart: " + event.problem);
+        emitError(DetectorError::DartNotRecognized, "Dart not recognized, please enter it");
         saveDiagnostics(event, mDiagnosticsFolder, mLogger);
         return;
+    case BoardEventType::Disturbed:
+        mLogger.warning("The view of the board changed (light, camera or somebody in front of it): " + event.problem);
+        mCalibration.verify();
+        return;
+    case BoardEventType::TooDark:
+        mLogger.warning("Too dark to detect darts " + event.problem);
+        emitError(DetectorError::TooDark, "Too dark to detect darts");
+        return;
     case BoardEventType::DartRemoved:
-        text << "A dart was removed";
+        text << "A dart was removed, " << event.dartCount << " left,";
         break;
     case BoardEventType::Dart:
-        text << "A dart arrived";
+        text << "Dart " << event.dartCount << " arrived";
         break;
     }
     text << " at (" << event.dart.position.x << ", " << event.dart.position.y << ") mm, " << event.dart.wireDistance
@@ -172,10 +197,36 @@ void DartDetector::onBoardEvent(const BoardEvent &event)
     mLogger.info(text.str());
     if (event.type == BoardEventType::Dart) {
         emitMessage(toHitMessage(event.dart));
+        if (event.dart.disagreement > std::max(kDoubtfulDisagreement, event.dart.wireDistance)) {
+            emitError(DetectorError::DartUncertain, "Close to a wire, please check the last dart");
+        }
     }
     if (event.dart.disagreement > kDoubtfulDisagreement) {
         saveDiagnostics(event, mDiagnosticsFolder, mLogger);
     }
+}
+
+std::vector<common::DeviceMessage> DartDetector::getOpenProblems() const
+{
+    const std::lock_guard lock(mProblemMutex);
+    std::vector<common::DeviceMessage> problems;
+    for (const auto &problem : mOpenProblems) {
+        if (problem) {
+            problems.push_back(*problem);
+        }
+    }
+    return problems;
+}
+
+void DartDetector::setOpenProblem(std::size_t camera, std::optional<common::DeviceMessage> problem)
+{
+    const std::lock_guard lock(mProblemMutex);
+    mOpenProblems[camera] = std::move(problem);
+}
+
+void DartDetector::emitError(DetectorError error, const std::string &text)
+{
+    emitMessage(common::DeviceMessage::error(static_cast<int>(error), text));
 }
 
 void DartDetector::emitMessage(const common::DeviceMessage &message)

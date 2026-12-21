@@ -3,9 +3,12 @@
 
 #include <array>
 #include <cmath>
+#include <functional>
 #include <iterator>
 #include <mutex>
 #include <optional>
+
+#include <opencv2/imgproc.hpp>
 
 #include "calibration/BoardCalibrator.h"
 #include "detection/BoardWatcher.h"
@@ -51,6 +54,31 @@ const std::array<std::optional<CameraModel>, kCameras> &getModels()
     return models;
 }
 
+JpegSet change(const JpegSet &pictures, const std::function<void(cv::Mat &, std::size_t)> &edit)
+{
+    JpegSet result;
+    for (std::size_t i = 0; i < kCameras; ++i) {
+        cv::Mat picture = decodeFrame({ pictures[i], {} });
+        edit(picture, i);
+        cv::imencode(".jpg", picture, result[i], { cv::IMWRITE_JPEG_QUALITY, 95 });
+    }
+    return result;
+}
+
+JpegSet dim(const std::string &name, double brightness)
+{
+    return change(load(name), [brightness](cv::Mat &picture, std::size_t) { picture *= brightness; });
+}
+
+// As large as a dart, but the cameras see it in different places.
+JpegSet addSpots(const std::string &name)
+{
+    return change(load(name), [](cv::Mat &picture, std::size_t camera) {
+        const common::BoardPosition position = common::boardPositionAt(130, 45.0 + 120.0 * static_cast<double>(camera));
+        cv::circle(picture, getModels()[camera]->project(position), 25, cv::Scalar(200, 60, 200), cv::FILLED);
+    });
+}
+
 // Shows a BoardWatcher one scene after the other, like a camera would.
 class Scene
 {
@@ -93,6 +121,18 @@ public:
             case BoardEventType::Unclear:
                 text += "unclear";
                 break;
+            case BoardEventType::DartsRemoved:
+                text += "several removed";
+                break;
+            case BoardEventType::DartFellOut:
+                text += "fell out";
+                break;
+            case BoardEventType::Disturbed:
+                text += "disturbed";
+                break;
+            case BoardEventType::TooDark:
+                text += "too dark";
+                break;
             }
             while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) {
                 text.pop_back(); // the protocol's line end
@@ -102,6 +142,8 @@ public:
         return text;
     }
     std::string show(const std::string &name, int milliseconds = 500) { return show(load(name), milliseconds); }
+
+    void replaceModel(std::size_t camera) { mWatcher.setModel(camera, getModels()[camera]); }
 
     const std::vector<BoardEvent> &getEvents() const { return mEvents; }
 
@@ -175,17 +217,102 @@ void testRemovedDart()
     expectEvents(started.show("d17-bull"), "removed HIT 25 INNER_BULL; ", "even if it was there from the start");
 }
 
-void testLastingChange()
+void testFallenDart()
 {
-    JpegSet dimmed;
-    JpegSet empty = load("empty");
-    for (std::size_t i = 0; i < kCameras; ++i) {
-        cv::imencode(".jpg", decodeFrame({ empty[i], {} }) * 0.6, dimmed[i]);
-    }
     Scene scene;
-    scene.show(empty);
-    expectEvents(scene.show(dimmed, 6000), "unclear; ", "another light is accepted after a while, once");
-    expectEvents(scene.show(dimmed, 1000), "", "and stays accepted");
+    scene.show("empty");
+    scene.show("d17");
+    scene.show("d17-bull");
+    expectEvents(scene.show("d17", 4000), "removed HIT 25 OUTER_BULL; ", "a dart is gone");
+    expectEvents(scene.show("d17", 3000), "fell out; ", "nobody pulls the others, so it fell out");
+    expectEvents(scene.show("d17", 6000), "", "that is reported once");
+    scene.show("d17-bull");
+    scene.show("d17");
+    expectEvents(scene.show("d17-bull"), "fell out; HIT 25 OUTER_BULL; ", "the game going on tells it, too");
+    scene.show("d17");
+    expectEvents(scene.show("empty") + scene.show("empty", 6000), "TAKEOUT; ", "but not a takeout one by one");
+}
+
+void testSeveralRemoved()
+{
+    Scene scene;
+    scene.show("empty");
+    scene.show("d6");
+    scene.show("d6-s8");
+    scene.show("d6-s8-d20");
+    expectEvents(scene.show("d6", 4000), "several removed; ", "two darts pulled at once");
+    expectEvents(scene.show("empty"), "TAKEOUT; ", "followed by the last one");
+
+    Scene started;
+    started.show("d6-s8-d20"); // darts left in the board
+    expectEvents(started.show("empty", 10000), "several removed; ", "there was no turn to end");
+    expectEvents(started.show("d17") + started.show("empty"), "HIT 17 DOUBLE; TAKEOUT; ", "the board is now known");
+
+    Scene playing;
+    playing.show("d6-s8");
+    expectEvents(playing.show("d6-s8-d20"), "HIT 20 DOUBLE; ", "a dart next to forgotten ones");
+    expectEvents(playing.show("empty", 10000), "several removed; TAKEOUT; ", "all of them pulled");
+    expectEvents(playing.show("d17") + playing.show("empty"), "HIT 17 DOUBLE; TAKEOUT; ", "and all is well again");
+}
+
+void testLight()
+{
+    Scene scene;
+    scene.show("empty");
+    expectEvents(scene.show(dim("empty", 0.6), 4000), "", "less light is no event");
+    expectEvents(scene.show(dim("d17", 0.6)), "HIT 17 DOUBLE; ", "darts are still detected");
+    expectEvents(scene.show(dim("d17", 0.35), 4000), "", "even less light with a dart in the board");
+    expectEvents(scene.show(dim("d17-bull", 0.35)), "HIT 25 OUTER_BULL; ", "one more dart");
+    expectEvents(scene.show(dim("empty", 0.6)), "TAKEOUT; ", "the takeout is noticed in any light");
+
+    expectEvents(scene.show(dim("empty", 0.05), 2000), "", "a short darkness doesn't matter");
+    expectEvents(scene.show(dim("empty", 0.05), 9000), "too dark; ", "a longer one is reported once");
+    expectEvents(scene.show("empty") + scene.show("d17"), "HIT 17 DOUBLE; ", "it goes on when the light is back");
+}
+
+void testUnrecognizedDart()
+{
+    Scene scene;
+    scene.show("empty");
+    scene.show("d17");
+    expectEvents(scene.show(addSpots("d17"), 6000), "unclear; ", "something of a dart's size is reported once");
+    expect(!scene.getEvents().empty() && scene.getEvents()[0].dartCount == 2, "and counts as a dart");
+    expectEvents(scene.show(addSpots("d17-bull")), "HIT 25 OUTER_BULL; ", "the next dart is detected");
+    expectEvents(scene.show("empty"), "TAKEOUT; ", "and the takeout");
+    scene.show(addSpots("empty"), 6000);
+    expectEvents(scene.show("empty", 6000) + scene.show("d17"), "TAKEOUT; HIT 17 DOUBLE; ",
+                 "also if it was the only one");
+}
+
+void testDisturbedView()
+{
+    const JpegSet hand = load("hand");
+    Scene scene;
+    scene.show("empty");
+    expectEvents(scene.show(hand, 9000), "disturbed; ", "a hand that stays isn't taken for a dart");
+    expectEvents(scene.show("empty", 6000), "", "nothing happened when it's gone again");
+    scene.show(hand, 5000);
+    expectEvents(scene.show("d17"), "HIT 17 DOUBLE; ", "unless it left a dart behind");
+    scene.show(hand, 5000);
+    expectEvents(scene.show("empty"), "TAKEOUT; ", "or took one with it");
+}
+
+void testReplacedModel()
+{
+    Scene scene;
+    scene.show("empty");
+    scene.show("d17");
+    scene.replaceModel(0);
+    expectEvents(scene.show("d17-bull"), "HIT 25 OUTER_BULL; ", "the other cameras carry on");
+    expectEvents(scene.show("d17-bull-bullseye"), "HIT 25 INNER_BULL; ", "and the new one joins in");
+    expect(!scene.getEvents().empty() && scene.getEvents()[0].dart.cameras == 3, "with all cameras");
+    for (std::size_t i = 0; i < kCameras; ++i) {
+        scene.replaceModel(i);
+    }
+    expectEvents(scene.show("d17-bull-bullseye"), "", "even if all are replaced");
+    // The two darts in the bull are so close that they look like one.
+    expectEvents(scene.show("empty", 10000), "removed HIT 25 INNER_BULL; TAKEOUT; ", "the takeout is noticed");
+    expectEvents(scene.show("d17") + scene.show("empty"), "HIT 17 DOUBLE; TAKEOUT; ", "and the next round is normal");
 }
 
 void testDiagnostics()
@@ -198,7 +325,7 @@ void testDiagnostics()
 
     Scene scene;
     scene.show("empty");
-    scene.show("hand", 4000); // stays until it is given up
+    scene.show(addSpots("empty"), 4000); // stays until it is given up
     expect(scene.getEvents().size() == 1 && !scene.getEvents()[0].problem.empty(), "there is a reason");
     if (scene.getEvents().empty()) {
         return;
@@ -266,14 +393,31 @@ void testDetector()
 
 } // namespace
 
-int main()
+// The parts can run at the same time; without a name all of them run.
+int main(int argc, char *argv[])
 {
-    testTwoRounds();
-    testTwoCameras();
-    testDisturbances();
-    testRemovedDart();
-    testLastingChange();
-    testDiagnostics();
-    testDetector();
+    const std::string part = argc > 1 ? argv[1] : "";
+    if (part.empty() || part == "rounds") {
+        testTwoRounds();
+        testTwoCameras();
+        testDisturbances();
+        testRemovedDart();
+    }
+    if (part.empty() || part == "removals") {
+        testFallenDart();
+        testSeveralRemoved();
+    }
+    if (part.empty() || part == "light") {
+        testLight();
+        testReplacedModel();
+    }
+    if (part.empty() || part == "unclear") {
+        testUnrecognizedDart();
+        testDisturbedView();
+        testDiagnostics();
+    }
+    if (part.empty() || part == "detector") {
+        testDetector();
+    }
     return reportResult();
 }

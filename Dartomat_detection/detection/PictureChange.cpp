@@ -1,6 +1,8 @@
 #include "detection/PictureChange.h"
 
 #include <algorithm>
+#include <cmath>
+#include <numeric>
 #include <vector>
 
 #include <opencv2/core.hpp>
@@ -12,28 +14,25 @@ namespace {
 
 constexpr double kRegionRadius = 200; // mm, up to the numbers
 
-// The brightness of the white beds, roughly.
-int findWhiteLevel(const cv::Mat1b &gray, const cv::Mat1b &region)
+// The level that this share of the values doesn't exceed.
+int findPercentile(const std::vector<int> &histogram, double share)
 {
-    constexpr double kDarkerShare = 0.95;
-    std::vector<int> histogram(256, 0);
-    int total = 0;
-    for (int y = 0; y < gray.rows; ++y) {
-        for (int x = 0; x < gray.cols; ++x) {
-            if (region(y, x) != 0) {
-                ++histogram[gray(y, x)];
-                ++total;
-            }
-        }
-    }
+    const int total = std::accumulate(histogram.begin(), histogram.end(), 0);
     int count = 0;
-    for (int level = 0; level < 256; ++level) {
-        count += histogram[static_cast<std::size_t>(level)];
-        if (count >= kDarkerShare * total) {
-            return level;
+    for (std::size_t level = 0; level < histogram.size(); ++level) {
+        count += histogram[level];
+        if (count >= share * total) {
+            return static_cast<int>(level);
         }
     }
-    return 255;
+    return static_cast<int>(histogram.size()) - 1;
+}
+
+cv::Mat1b toGray(const cv::Mat &picture)
+{
+    cv::Mat1b gray;
+    cv::cvtColor(picture, gray, cv::COLOR_BGR2GRAY);
+    return gray;
 }
 
 } // namespace
@@ -55,13 +54,56 @@ cv::Mat1b findBoardRegion(const CameraModel &model, double height, int reduction
     return region;
 }
 
+int findWhiteLevel(const cv::Mat &picture, const cv::Mat1b &region)
+{
+    constexpr double kDarkerShare = 0.95;
+    const cv::Mat1b gray = toGray(picture);
+    std::vector<int> histogram(256, 0);
+    for (int y = 0; y < gray.rows; ++y) {
+        for (int x = 0; x < gray.cols; ++x) {
+            if (region(y, x) != 0) {
+                ++histogram[gray(y, x)];
+            }
+        }
+    }
+    return findPercentile(histogram, kDarkerShare);
+}
+
+cv::Mat matchBrightness(const cv::Mat &picture, const cv::Mat &target, const cv::Mat1b &region)
+{
+    // The typical ratio between the two. Dark pixels say little about it,
+    // and up to half of the board may show something else, like a hand.
+    constexpr double kMinShareOfWhite = 0.3;
+    constexpr int kStepsPerUnit = 200;
+    constexpr double kMaxRatio = 8;
+    constexpr double kNegligible = 0.05; // less is mostly rounding
+    const double darkest = std::max(1.0, kMinShareOfWhite * findWhiteLevel(picture, region));
+    const cv::Mat1b before = toGray(picture);
+    const cv::Mat1b after = toGray(target);
+    std::vector<int> histogram(static_cast<std::size_t>(kMaxRatio * kStepsPerUnit) + 1, 0);
+    for (int y = 0; y < before.rows; y += 2) {
+        for (int x = 0; x < before.cols; x += 2) {
+            // A washed-out white doesn't tell how bright it really is.
+            if (region(y, x) != 0 && before(y, x) >= darkest && before(y, x) < 250 && after(y, x) < 250) {
+                const double ratio = std::min(kMaxRatio, static_cast<double>(after(y, x)) / before(y, x));
+                ++histogram[static_cast<std::size_t>(std::lround(ratio * kStepsPerUnit))];
+            }
+        }
+    }
+    const double ratio = static_cast<double>(findPercentile(histogram, 0.5)) / kStepsPerUnit;
+    if (std::abs(ratio - 1) <= kNegligible || ratio <= 0) {
+        return picture;
+    }
+    cv::Mat matched;
+    picture.convertTo(matched, -1, ratio);
+    return matched;
+}
+
 PictureChange comparePictures(const cv::Mat &before, const cv::Mat &after, const cv::Mat1b &region)
 {
     // Relative to the brightness, so that dark pictures work as well.
     constexpr double kThresholdShare = 0.15;
-    cv::Mat1b gray;
-    cv::cvtColor(before, gray, cv::COLOR_BGR2GRAY);
-    const int threshold = std::clamp(cvRound(kThresholdShare * findWhiteLevel(gray, region)), 8, 25);
+    const int threshold = std::clamp(cvRound(kThresholdShare * findWhiteLevel(before, region)), 8, 25);
 
     cv::Mat smoothBefore;
     cv::Mat smoothAfter;

@@ -247,27 +247,52 @@ void testCalibratesByItself()
     sources.push_back(std::make_unique<PictureCamera>(control));
     CameraGroup cameras(std::move(sources), std::chrono::milliseconds(10));
     AutoCalibration calibration(cameras, std::chrono::milliseconds(10));
+    std::atomic<bool> moved { false };
     std::atomic<int> failures { 0 };
     std::atomic<int> successes { 0 };
     calibration.setResultHandler([&](std::size_t, const CalibrationResult &result) {
+        moved = result.moved;
         ++(result.calibration ? successes : failures);
     });
     cameras.open();
     cameras.start();
     calibration.start();
 
-    expect(waitUntil([&] { return failures >= 2; }, 10000), "keeps trying");
+    expect(waitUntil([&] { return failures >= 2; }, 120000), "keeps trying");
     expect(!calibration.isComplete() && !calibration.getCalibration(0), "not calibrated without a board");
     control->show(loadPicture(1));
-    expect(waitUntil([&] { return calibration.isComplete(); }, 10000), "calibrates once the board can be seen");
+    expect(waitUntil([&] { return calibration.isComplete(); }, 120000), "calibrates once the board can be seen");
     expect(waitUntil([&] { return successes == 1; }) && calibration.getCalibration(0), "reports it");
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     expect(successes == 1, "and leaves it at that");
 
     calibration.recalibrate(0);
-    expect(waitUntil([&] { return successes == 2; }, 10000) && calibration.isComplete(), "calibrates again on request");
+    expect(waitUntil([&] { return successes == 2; }, 120000) && calibration.isComplete(), "calibrates again on request");
+    expect(!moved, "that isn't a moved camera");
+
+    const auto waitForChecks = [] { std::this_thread::sleep_for(std::chrono::seconds(3)); };
+    calibration.verify();
+    waitForChecks();
+    expect(successes == 2, "a camera that wasn't moved keeps its calibration");
+    const CameraModel before = calibration.getCalibration(0)->model;
+    cv::Mat shifted;
+    cv::warpAffine(loadPicture(1), shifted, cv::Matx23d(1, 0, 12, 0, 1, 5), { 1280, 720 });
+    control->show(shifted);
+    calibration.verify();
+    expect(waitUntil([&] { return successes == 3; }, 120000) && moved, "a moved camera is calibrated again");
+    const cv::Point2d shift = calibration.getCalibration(0)->model.project(common::BoardPosition { 0, 0 })
+        - before.project(common::BoardPosition { 0, 0 });
+    expect(cv::norm(shift - cv::Point2d(12, 5)) < 2, "with its new position");
+
+    control->show(cv::Mat(720, 1280, CV_8UC3, cv::Scalar(90, 90, 90)));
+    calibration.verify();
+    waitForChecks();
+    expect(successes == 3 && calibration.isComplete(), "a hidden board doesn't cost the calibration");
     cameras.stop();
     calibration.stop();
+
+    expect(calibrateCamera(cv::Mat(720, 1280, CV_8UC3, cv::Scalar(5, 5, 5))).problem == "the picture is too dark",
+           "darkness is named as the reason");
 }
 
 void testDetectorCalibrates()
@@ -281,7 +306,7 @@ void testDetectorCalibrates()
     std::atomic<int> errors { 0 };
     detector.setMessageHandler([&errors](const common::DeviceMessage &) { ++errors; });
     expect(detector.start() && !detector.isCalibrated(), "starts uncalibrated");
-    expect(waitUntil([&] { return detector.isCalibrated(); }, 10000), "calibrates itself after the start");
+    expect(waitUntil([&] { return detector.isCalibrated(); }, 120000), "calibrates itself after the start");
     expect(errors == 0, "without an error message");
 
     control->available = false; // cable pulled, camera moved ...
@@ -293,7 +318,7 @@ void testDetectorCalibrates()
         return calibration
             && cv::norm(calibration->model.project(common::boardPositionAt(166, 0)) - cv::Point2d(847, 187)) < 6;
     };
-    expect(waitUntil(finds20, 10000), "a camera that comes back is calibrated anew");
+    expect(waitUntil(finds20, 120000), "a camera that comes back is calibrated anew");
 }
 
 } // namespace

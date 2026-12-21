@@ -14,7 +14,6 @@ namespace {
 
 // A dart covers a few thousand pixels of the board, a hand many more.
 constexpr int kMinDartPixels = 80;
-constexpr int kMaxDartPixels = 14000;
 
 constexpr double kAxisHeight = 60; // mm, about the middle of a dart
 constexpr double kMaxSlope = 1.2; // about 50 degrees
@@ -97,23 +96,32 @@ std::optional<AxisLine> centerLine(const std::vector<cv::Point> &points, cv::Poi
     return line;
 }
 
-std::optional<AxisLine> findAxisLine(const cv::Mat1b &mask, cv::RNG &random)
+// The lines that may be the dart, the most likely one first. Usually that is
+// the right one, but it may also be the edge of a flight.
+std::vector<AxisLine> findAxisLines(const cv::Mat1b &mask, cv::RNG &random)
 {
+    constexpr std::size_t kMaxLines = 4;
+    constexpr double kSameDirection = 0.12; // sine of the angle between two lines, about 7 degrees
+    constexpr double kSameDistance = 12; // pixels
     constexpr int kAttempts = 400;
     constexpr double kMinSupport = 0.2; // a flight seen from its broad side takes up a lot
     std::vector<cv::Point> points;
     cv::findNonZero(mask, points);
     if (static_cast<int>(points.size()) < kMinDartPixels) {
-        return std::nullopt;
+        return {};
     }
 
     const auto pick = [&] {
         return cv::Point2d(points[static_cast<std::size_t>(random.uniform(0, static_cast<int>(points.size())))]);
     };
 
-    cv::Point2d origin;
-    cv::Point2d direction;
-    int best = 0;
+    struct Candidate
+    {
+        cv::Point2d origin;
+        cv::Point2d direction;
+        std::ptrdiff_t count;
+    };
+    std::vector<Candidate> candidates;
     for (int i = 0; i < kAttempts; ++i) {
         const cv::Point2d a = pick();
         const cv::Point2d d = pick() - a;
@@ -121,20 +129,33 @@ std::optional<AxisLine> findAxisLine(const cv::Mat1b &mask, cv::RNG &random)
         if (length < kMinLength) {
             continue;
         }
-        const auto count = static_cast<int>(std::count_if(points.begin(), points.end(), [&](const cv::Point &point) {
+        const auto count = std::count_if(points.begin(), points.end(), [&](const cv::Point &point) {
             return distanceTo(point, a, d / length) < kHalfWidth + 1;
-        }));
-        if (count > best) {
-            best = count;
-            origin = a;
-            direction = d / length;
+        });
+        candidates.push_back({ a, d / length, count });
+    }
+    std::stable_sort(candidates.begin(), candidates.end(),
+                     [](const Candidate &a, const Candidate &b) { return a.count > b.count; });
+
+    std::vector<Candidate> different;
+    std::vector<AxisLine> lines;
+    for (const Candidate &candidate : candidates) {
+        const bool known = std::any_of(different.begin(), different.end(), [&](const Candidate &other) {
+            return std::abs(candidate.direction.cross(other.direction)) < kSameDirection
+                && distanceTo(candidate.origin, other.origin, other.direction) < kSameDistance;
+        });
+        if (known) {
+            continue;
+        }
+        different.push_back(candidate);
+        if (const auto line = centerLine(points, candidate.origin, candidate.direction, kMinSupport)) {
+            lines.push_back(*line);
+        }
+        if (different.size() == kMaxLines) {
+            break;
         }
     }
-    if (best == 0) {
-        return std::nullopt;
-    }
-
-    return centerLine(points, origin, direction, kMinSupport);
+    return lines;
 }
 
 struct Axis
@@ -187,7 +208,9 @@ std::optional<Axis> intersect(const std::vector<DartView> &views, const std::vec
 bool isPlausible(const Axis &axis, const std::vector<DartView> &views, const std::vector<AxisLine> &lines)
 {
     constexpr double kLowestStart = -12; // mm
-    constexpr double kHighestStart = 45; // the tip may be invisible on a black bed
+    // The lower part may be invisible on a black bed. That's no problem if
+    // three cameras confirm the axis.
+    const double highestStart = lines.size() > 2 ? 70 : 45;
     constexpr double kLowestEnd = 45;
     constexpr double kHighestEnd = 220;
     if (axis.disagreement > kMaxDisagreement || cv::norm(axis.slope) > kMaxSlope
@@ -206,8 +229,40 @@ bool isPlausible(const Axis &axis, const std::vector<DartView> &views, const std
         };
         const double lower = heightOf(line.lowerEnd);
         const double upper = heightOf(line.upperEnd);
-        return lower > kLowestStart && lower < kHighestStart && upper > kLowestEnd && upper < kHighestEnd;
+        return lower > kLowestStart && lower < highestStart && upper > kLowestEnd && upper < kHighestEnd;
     });
+}
+
+// The combination of one line per camera that makes up a dart best.
+std::optional<std::vector<AxisLine>> findConfirmedLines(const std::vector<DartView> &views,
+                                                        const std::vector<std::vector<AxisLine>> &allLines)
+{
+    std::optional<std::vector<AxisLine>> best;
+    double bestSupport = 0;
+    std::vector<std::size_t> chosen(allLines.size(), 0);
+    for (;;) {
+        std::vector<AxisLine> lines;
+        double support = 0;
+        for (std::size_t i = 0; i < allLines.size(); ++i) {
+            lines.push_back(allLines[i][chosen[i]]);
+            support += lines.back().support;
+        }
+        if (support > bestSupport) {
+            const auto axis = intersect(views, lines);
+            if (axis && isPlausible(*axis, views, lines)) {
+                best = lines;
+                bestSupport = support;
+            }
+        }
+        // Counts through all combinations.
+        std::size_t digit = 0;
+        while (digit < chosen.size() && ++chosen[digit] == allLines[digit].size()) {
+            chosen[digit++] = 0;
+        }
+        if (digit == chosen.size()) {
+            return best;
+        }
+    }
 }
 
 // Measures the lines again without the flight, which needn't look
@@ -237,6 +292,21 @@ std::vector<AxisLine> withoutFlight(const Axis &axis, const std::vector<DartView
     return result;
 }
 
+// Whether two cameras also see a change of a dart's size elsewhere.
+bool isMoreThanOneDart(const Axis &axis, const std::vector<DartView> &views)
+{
+    constexpr double kDartLength = 170; // mm
+    constexpr int kMinOtherPixels = 800;
+    int cameras = 0;
+    for (const DartView &view : views) {
+        cv::Mat1b others = view.change.mask & findBoardRegion(view.model, 0);
+        cv::line(others, view.model.project(axis.at(-5)), view.model.project(axis.at(kDartLength)), 0,
+                 cvRound(2 * kFlightHalfWidth));
+        cameras += cv::countNonZero(others) > kMinOtherPixels ? 1 : 0;
+    }
+    return cameras >= 2;
+}
+
 double findWireDistance(const common::BoardPosition &position)
 {
     const double radius = std::hypot(position.x, position.y);
@@ -254,14 +324,14 @@ double findWireDistance(const common::BoardPosition &position)
     return distance;
 }
 
-// The empty board's black and white beds are known, so the picture that
-// deviates more from them where something changed is the one with the dart.
-bool wasThereBefore(const std::vector<DartView> &views, const std::vector<AxisLine> &lines)
+} // namespace
+
+double findRemovedShare(const std::vector<DartView> &views)
 {
     constexpr double kWireMargin = 3; // mm
-    double excess = 0;
-    for (const AxisLine &line : lines) {
-        const DartView &view = views[line.view];
+    double removed = 0;
+    double added = 0;
+    for (const DartView &view : views) {
         cv::Mat1b before;
         cv::Mat1b after;
         cv::cvtColor(view.before, before, cv::COLOR_BGR2GRAY);
@@ -294,13 +364,12 @@ bool wasThereBefore(const std::vector<DartView> &views, const std::vector<AxisLi
         }
         for (const auto &[pixel, bed] : changed) {
             const double expected = sums[bed] / counts[bed];
-            excess += std::abs(before(pixel) - expected) - std::abs(after(pixel) - expected);
+            const double cleared = std::abs(before(pixel) - expected) - std::abs(after(pixel) - expected);
+            (cleared > 0 ? removed : added) += std::abs(cleared);
         }
     }
-    return excess > 0;
+    return removed + added > 0 ? removed / (removed + added) : 0;
 }
-
-} // namespace
 
 std::optional<FoundDart> findDart(const std::vector<DartView> &views, std::string *problem)
 {
@@ -311,15 +380,20 @@ std::optional<FoundDart> findDart(const std::vector<DartView> &views, std::strin
         return std::nullopt;
     };
     cv::RNG random(1); // the same pictures always give the same result
-    std::vector<AxisLine> lines;
+    std::vector<AxisLine> lines; // the most likely one per camera
+    std::vector<std::vector<AxisLine>> allLines;
     for (std::size_t i = 0; i < views.size(); ++i) {
         const cv::Mat1b onBoard = views[i].change.mask & findBoardRegion(views[i].model, 0);
         if (cv::countNonZero(onBoard) > kMaxDartPixels) {
             return fail("too large for a dart in camera " + std::to_string(views[i].camera + 1));
         }
-        if (auto line = findAxisLine(views[i].change.mask, random)) {
-            line->view = i;
-            lines.push_back(*line);
+        std::vector<AxisLine> found = findAxisLines(views[i].change.mask, random);
+        for (AxisLine &line : found) {
+            line.view = i;
+        }
+        if (!found.empty()) {
+            lines.push_back(found.front());
+            allLines.push_back(std::move(found));
         }
     }
     if (lines.size() < 2) {
@@ -327,11 +401,18 @@ std::optional<FoundDart> findDart(const std::vector<DartView> &views, std::strin
     }
 
     // All cameras together, or else the best pair: another dart may hide
-    // this one from the remaining camera.
+    // this one from the remaining camera. Less likely lines only count if
+    // three cameras confirm each other; two planes always intersect.
     std::optional<Axis> axis = intersect(views, lines);
     const std::string disagreement = axis ? std::to_string(axis->disagreement) + " mm" : "unknown";
     if (axis && !isPlausible(*axis, views, lines)) {
         axis.reset();
+    }
+    if (!axis && lines.size() > 2) {
+        if (const auto confirmed = findConfirmedLines(views, allLines)) {
+            lines = *confirmed;
+            axis = intersect(views, lines);
+        }
     }
     if (!axis && lines.size() > 2) {
         double bestSupport = 0;
@@ -367,7 +448,15 @@ std::optional<FoundDart> findDart(const std::vector<DartView> &views, std::strin
     dart.cameras = static_cast<int>(lines.size());
     dart.disagreement = axis->disagreement;
     dart.wireDistance = findWireDistance(axis->position);
-    dart.removed = wasThereBefore(views, lines);
+    std::vector<DartView> clearViews;
+    for (const AxisLine &line : lines) {
+        clearViews.push_back(views[line.view]);
+    }
+    dart.removed = findRemovedShare(clearViews) > 0.5;
+    // Darts arrive one by one, but may be pulled out together.
+    if (dart.removed && isMoreThanOneDart(*axis, views)) {
+        return fail("more than one dart is gone");
+    }
     return dart;
 }
 

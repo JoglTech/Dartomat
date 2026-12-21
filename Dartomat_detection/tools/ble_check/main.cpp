@@ -19,7 +19,7 @@
 #include <QCoreApplication>
 #include <QTimer>
 
-#include "BlePeripheral.h"
+#include "bluetooth/BlePeripheral.h"
 #include "protocol/DartShorthand.h"
 #include "protocol/DartomatProtocol.h"
 #include "protocol/DeviceCapabilities.h"

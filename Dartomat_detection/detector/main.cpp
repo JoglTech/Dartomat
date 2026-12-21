@@ -5,8 +5,8 @@
 //   dartomat-detector                    run until Ctrl+C / SIGTERM
 //   dartomat-detector --replay <folder>  use a recording instead of cameras
 //
-// So far it logs the messages the app would get; the Bluetooth link follows
-// (see PROJECT_PLAN.md).
+// While running, the app finds it over Bluetooth like a scoring board;
+// --no-bluetooth only logs what the app would get.
 
 #include <cmath>
 #include <filesystem>
@@ -24,6 +24,8 @@
 #include <opencv2/core.hpp>
 #include <opencv2/imgcodecs.hpp>
 
+#include "bluetooth/AppLink.h"
+#include "bluetooth/BlePeripheral.h"
 #include "calibration/BoardOverlay.h"
 #include "config/ConfigFile.h"
 #include "host/HostSupport.h"
@@ -53,6 +55,20 @@ QString dataFolder()
 QString defaultLogPath()
 {
     return dataFolder() + QStringLiteral("/detector.log");
+}
+
+common::DeviceCapabilities makeCapabilities()
+{
+    // Fields are separated by spaces, so they can't contain any.
+    common::DeviceCapabilities capabilities;
+    capabilities.deviceId = "DARTOMAT-DETECTOR";
+    capabilities.firmwareVersion = DARTOMAT_DETECTION_VERSION;
+    capabilities.protocolVersion = "1";
+    capabilities.boardModel = "Dartomat-Cameras";
+    capabilities.batteryPercent = 100; // plugged in
+    capabilities.supportedRings = { common::Ring::Miss, common::Ring::Single, common::Ring::Double,
+                                    common::Ring::Treble, common::Ring::OuterBull, common::Ring::InnerBull };
+    return capabilities;
 }
 
 int initConfig(const QString &path)
@@ -157,6 +173,11 @@ bool reportCalibration(const DartDetector &detector, const std::filesystem::path
 
 int main(int argc, char *argv[])
 {
+#ifdef Q_OS_LINUX
+    // Use BlueZ's D-Bus peripheral API (no root/CAP_NET_ADMIN needed), also
+    // where it isn't Qt's default.
+    qputenv("QT_BLUETOOTH_USE_DBUS_PERIPHERAL", "1");
+#endif
     QCoreApplication app(argc, argv);
 
     QCommandLineParser parser;
@@ -177,7 +198,9 @@ int main(int argc, char *argv[])
                                           QStringLiteral("Use a recording instead of the cameras. No configuration "
                                                          "needed. With --check at full speed."),
                                           QStringLiteral("folder"));
-    parser.addOptions({ configOption, initOption, checkOption, picturesOption, replayOption });
+    const QCommandLineOption noBluetoothOption(QStringLiteral("no-bluetooth"),
+                                               QStringLiteral("Only log the messages, don't offer them to the app."));
+    parser.addOptions({ configOption, initOption, checkOption, picturesOption, replayOption, noBluetoothOption });
     parser.process(app);
 
     const QString configPath = parser.value(configOption);
@@ -189,6 +212,7 @@ int main(int argc, char *argv[])
 
     Logger logger;
     CaptureConfig capture;
+    QString boardName = QString::fromStdString(DetectorConfig().boardName);
     std::vector<std::unique_ptr<CameraSource>> cameras;
     if (replaying) {
         Recording recording;
@@ -214,17 +238,31 @@ int main(int argc, char *argv[])
         }
         logger.info("dartomat-detector " DARTOMAT_DETECTION_VERSION ", configuration " + configPath.toStdString());
         capture = config->capture;
+        boardName = QString::fromStdString(config->boardName);
         cameras = createLiveCameras(*config, logger);
     }
 
     const common::DartomatProtocol protocol;
+    std::unique_ptr<AppLink> link; // outlives the detector, whose threads use it
     DartDetector detector(std::move(cameras), logger);
-    detector.setMessageHandler([&logger, &protocol](const common::DeviceMessage &message) {
-        logger.info("-> " + protocol.encode(message));
+    if (!checking && !parser.isSet(noBluetoothOption)) {
+        link = std::make_unique<AppLink>(std::make_unique<BlePeripheral>(boardName), makeCapabilities(), logger);
+        link->setGreetingSource([&detector] { return detector.getOpenProblems(); });
+    }
+    detector.setMessageHandler([&link, &logger, &protocol](const common::DeviceMessage &message) {
+        if (link) {
+            link->sendMessage(message);
+        } else {
+            logger.info("-> " + protocol.encode(message));
+        }
     });
     detector.setDiagnosticsFolder((dataFolder() + QStringLiteral("/unclear")).toStdString());
     if (!detector.start()) {
         return kExitCameraProblem;
+    }
+    if (link) {
+        logger.info("Bluetooth name: \"" + boardName.toStdString() + "\"");
+        link->start();
     }
 
     quitOnSignal(app);

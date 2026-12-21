@@ -25,6 +25,7 @@ struct CalibrationResult
 {
     std::optional<CameraCalibration> calibration;
     std::string problem; // why there is none
+    bool moved = false; // the camera had another calibration before (see AutoCalibration::verify())
 };
 
 // Works out from a single picture of the board (BGR) where the camera is,

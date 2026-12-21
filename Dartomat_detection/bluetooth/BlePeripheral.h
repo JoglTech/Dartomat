@@ -1,5 +1,5 @@
-#ifndef DARTOMAT_DETECTION_TOOLS_BLEPERIPHERAL_H
-#define DARTOMAT_DETECTION_TOOLS_BLEPERIPHERAL_H
+#ifndef DARTOMAT_DETECTION_BLUETOOTH_BLEPERIPHERAL_H
+#define DARTOMAT_DETECTION_BLUETOOTH_BLEPERIPHERAL_H
 
 #include <memory>
 #include <string>
@@ -7,9 +7,10 @@
 #include <QByteArray>
 #include <QLowEnergyController>
 #include <QLowEnergyService>
-#include <QObject>
 #include <QString>
 #include <QTimer>
+
+#include "bluetooth/LinePeripheral.h"
 
 namespace dartomat::detection {
 
@@ -19,8 +20,8 @@ namespace dartomat::detection {
 // writes. Lines are sent with a trailing '\n' in chunks of kChunkSize bytes,
 // which fit the default ATT MTU without negotiation.
 //
-// Meant to become the BLE part of the Pi service in Phase 6.
-class BlePeripheral : public QObject
+// If Bluetooth isn't available (yet), it keeps trying.
+class BlePeripheral : public LinePeripheral
 {
     Q_OBJECT
 
@@ -30,28 +31,13 @@ public:
     explicit BlePeripheral(const QString &advertisedName, QObject *parent = nullptr);
     ~BlePeripheral() override;
 
-    // Sets up the service and starts advertising. After a client
-    // disconnects, advertising restarts on its own.
-    void start();
-
-    bool isClientSubscribed() const;
-
-    // Sends one protocol line (without the '\n'). Dropped when no client
-    // has subscribed to notifications yet.
-    bool sendLine(const std::string &line);
-
-signals:
-    void advertisingStarted();
-    void clientConnected();
-    // The client enabled notifications: from now on lines arrive. Sending
-    // before this point would be lost, so the handshake goes out here.
-    void clientSubscribed();
-    void clientDisconnected();
-    void lineReceived(const QString &line);
-    void errorOccurred(const QString &message);
+    void start() override;
+    bool isClientSubscribed() const override;
+    bool sendLine(const std::string &line) override;
 
 private:
     void setUpController();
+    void onError(const QString &message);
     void onConnected();
     void onDisconnected();
     void onDescriptorWritten(const QLowEnergyDescriptor &descriptor, const QByteArray &value);
@@ -66,9 +52,10 @@ private:
     // Some backends don't report the client's notification subscription;
     // after this delay a connected client counts as subscribed anyway.
     QTimer mSubscribeFallbackTimer;
+    QTimer mRetryTimer;
     QByteArray mReceiveBuffer;
 };
 
 } // namespace dartomat::detection
 
-#endif // DARTOMAT_DETECTION_TOOLS_BLEPERIPHERAL_H
+#endif // DARTOMAT_DETECTION_BLUETOOTH_BLEPERIPHERAL_H

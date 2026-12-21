@@ -18,9 +18,13 @@ namespace dartomat::detection {
 enum class BoardEventType
 {
     Dart, // one more dart in the board
-    DartRemoved, // a single one was pulled out, others remain
+    DartRemoved, // a single one is gone, others remain
+    DartsRemoved, // several at once are gone, others remain
+    DartFellOut, // the one last removed wasn't pulled out: the game goes on
     Takeout, // the board is empty again
-    Unclear // something changed for good that isn't a dart
+    Unclear, // something of a dart's size changed that isn't recognized as one
+    Disturbed, // something large changed for good, like the light or a camera's position
+    TooDark // nothing can be seen; reported once until it is brighter again
 };
 
 struct BoardEvent
@@ -28,8 +32,9 @@ struct BoardEvent
     BoardEventType type;
     std::chrono::microseconds timestamp { 0 }; // when it had come to rest
     FoundDart dart; // for Dart and DartRemoved
-    std::string problem; // for Unclear: why it isn't a dart
-    std::vector<DartView> views; // what it was concluded from, except for Takeout
+    int dartCount = 0; // in the board since the last takeout, as far as known
+    std::string problem; // for Unclear, Disturbed and TooDark
+    std::vector<DartView> views; // what it was concluded from, if anything
 };
 
 // What the app is told about a dart.
@@ -37,7 +42,8 @@ common::DeviceMessage toHitMessage(const FoundDart &dart);
 
 // Follows what happens on the board: waits until something moves and is at
 // rest again, then compares the pictures with those from before. Something
-// that only passes by, like a dart bouncing off, leaves no trace.
+// that only passes by, like a dart bouncing off, leaves no trace. Neither
+// does a change of the light that affects the whole board alike.
 //
 // Not thread-safe; feed it the frames of all cameras in the order they were
 // taken. Works as soon as two cameras have a model.
@@ -50,8 +56,9 @@ public:
 
     void setEventHandler(EventHandler handler);
 
-    // Without a model the camera is ignored. Either way the board as it is
-    // next counts as empty.
+    // Without a model the camera is ignored. The board as it is when the
+    // first two cameras have one counts as empty; if it isn't, that is
+    // corrected as soon as those darts are pulled out.
     void setModel(std::size_t camera, const std::optional<CameraModel> &model);
 
     void addFrame(std::size_t camera, const Frame &frame);
@@ -66,21 +73,64 @@ private:
         std::deque<cv::Mat1b> smallPictures; // the last few, to notice movement
         std::deque<Frame> restingFrames; // the last few since the last movement
         std::chrono::microseconds lastMovement { 0 };
-        cv::Mat before; // the board as last understood
-        cv::Mat empty; // the board without darts
     };
 
-    void forgetPictures();
+    // The board as once understood, by camera. Empty pictures: not known.
+    struct Reference
+    {
+        std::vector<cv::Mat> before;
+        std::vector<cv::Mat> empty; // without darts
+        bool occupied = false; // not empty since the last takeout
+        int dartCount = 0;
+    };
+
+    enum class Finding
+    {
+        Unknown,
+        Unchanged,
+        Understood
+    };
+
+    // What a removal means shows only in what happens next.
+    enum class Pending
+    {
+        Nothing,
+        FellOut, // a single dart: fell out unless more are pulled
+        Takeout // several, or the empty board isn't known: probably all of them
+    };
+
+    void reset();
     bool isAtRest() const;
+    std::chrono::microseconds getLastMovement() const;
     void evaluate(std::chrono::microseconds now);
+    bool isTooDark(const std::vector<cv::Mat> &pictures, std::chrono::microseconds now);
+    Finding recognize(Reference &reference, const std::vector<cv::Mat> &pictures, std::string &problem);
+    void giveUp(const std::vector<cv::Mat> &pictures, const std::string &problem);
+    void settle(std::chrono::microseconds now);
+    void resolvePending(bool dartThrown);
+
+    // Compares with the cameras' pictures from before; leaves out cameras
+    // that have none.
+    std::vector<DartView> compare(const std::vector<cv::Mat> &before, const std::vector<cv::Mat> &after) const;
+    int countChangedOnBoard(const DartView &view) const;
+    bool isEmpty(const Reference &reference, const std::vector<cv::Mat> &pictures) const;
+    void accept(Reference &reference, const std::vector<cv::Mat> &pictures) const;
+    void takeOut(Reference &reference, const std::vector<cv::Mat> &pictures);
     void emitEvent(BoardEvent event);
 
     EventHandler mEventHandler;
     std::vector<Camera> mCameras;
+    Reference mCurrent;
+    // From before something that wasn't understood. If that goes away
+    // again, like somebody standing in front of the board, this continues.
+    std::optional<Reference> mTrusted;
+    Pending mPending;
     bool mMoved; // something may have changed since the last evaluation
-    bool mOccupied; // not empty since the last takeout
     std::chrono::microseconds mNextEvaluation;
+    std::chrono::microseconds mNextRoutineCheck; // even if nothing moves: the light changes slowly
     std::optional<std::chrono::microseconds> mUnclearSince;
+    std::optional<std::chrono::microseconds> mDarkSince;
+    bool mDarknessReported;
 };
 
 } // namespace dartomat::detection

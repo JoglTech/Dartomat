@@ -36,8 +36,11 @@ is nothing to align or mark: each camera is located from a picture of the
 board, using its rings and wires, and the 20 is found by reading the number
 ring. Darts may stay in the board, but nobody should stand in front of it;
 until the board is visible all around, the detector keeps trying and tells
-the app after a few seconds (`ERROR 3`). After moving a camera while the
-detector runs, restart it.
+the app after a few seconds (`ERROR 3`).
+
+A camera that is moved while the detector runs is noticed at the next
+takeout, or when its view changes a lot, and calibrated again within a few
+seconds.
 
 `--check` saves a control picture per camera, `calibration-<camera>.jpg`, in
 `~/.local/share/dartomat/` (or the folder given with `--pictures`). The
@@ -51,8 +54,8 @@ then**: the board as it is at that moment counts as empty, so darts that are
 already in it aren't reported. When something has moved and is at rest again
 for a quarter of a second, the new picture is compared with the last one.
 Every camera shows the axis of the new dart, and together they give the
-point where it entered the board. A hand, a dart bouncing off or somebody
-walking by doesn't count.
+point where it entered the board. A hand, a dart bouncing off, somebody
+walking by or a change of the light doesn't count.
 
 The log shows the position of every dart, its distance to the nearest wire
 and how long it took.
@@ -61,6 +64,33 @@ When something changes that isn't recognized as a dart, or the cameras
 disagree about one, the pictures from before and after are kept in
 `~/.local/share/dartomat/unclear/<date>_<time>/`, together with the reason.
 Only the last 30 cases are kept.
+
+## Connecting the app
+
+```bash
+./build/Dartomat_detection/detector/dartomat-detector
+```
+
+Then search for boards in the app on another device and connect to
+"Dartomat Board" (see `boardName` below). Start the detector first; if the
+connection breaks, the app reconnects by itself. Darts that are thrown while
+no app is connected are only logged. `--no-bluetooth` leaves out Bluetooth.
+
+Besides hits and takeouts the app shows these messages:
+
+| Code | Meaning |
+|---|---|
+| 1, 2 | A camera isn't there at the start, or stopped working |
+| 3 | A camera can't make out the board |
+| 4 | A dart wasn't recognized, please enter it in the app |
+| 5 | A dart fell out after it was counted, please correct the score |
+| 6 | Too dark |
+| 7 | The dart just counted is so close to a wire that the cameras disagree |
+
+To try only the connection, without cameras, use
+`./build/Dartomat_detection/tools/ble_check/dartomat-ble-check` and type
+darts like `t20`. macOS doesn't let programs started in a terminal use
+Bluetooth, so the link works on the Pi only.
 
 ## Recordings
 
@@ -109,7 +139,7 @@ Missing settings use the defaults shown; unknown ones cause a warning.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `boardName` | `Dartomat Board` | Name in the app's device list (used from Phase 6 on) |
+| `boardName` | `Dartomat Board` | Name in the app's device list |
 | `cameras[].name` | – | Any name, each only once |
 | `cameras[].path` | – | `/dev/v4l/by-path/…`, i.e. the USB port. Replugging a camera elsewhere means changing this |
 | `cameras[].enabled` | `true` | At least two cameras must be enabled |

@@ -4,7 +4,9 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "calibration/AutoCalibration.h"
@@ -20,7 +22,11 @@ enum class DetectorError
 {
     CameraMissing = 1, // not there at the start
     CameraLost = 2, // stopped working while running
-    NotCalibrated = 3 // can't make out the board; it keeps trying
+    NotCalibrated = 3, // can't make out the board; it keeps trying
+    DartNotRecognized = 4, // something new is in the board, but its field is unknown
+    DartFellOut = 5, // a dart that was reported before
+    TooDark = 6, // no darts can be detected
+    DartUncertain = 7 // the dart just reported may be in the neighbouring field
 };
 
 // The detection as its hosts see it: give it cameras (live or a recording),
@@ -28,9 +34,9 @@ enum class DetectorError
 // the host decides where the messages go (BLE on the Pi, in-process in the
 // app's all-in-one mode).
 //
-// It calibrates itself after every start and whenever a camera comes back,
-// and detects darts as soon as two cameras are calibrated. The board as it
-// is at that moment counts as empty.
+// It calibrates itself after every start, whenever a camera comes back and
+// when one was moved, and detects darts as soon as two cameras are
+// calibrated. The board as it is at that moment counts as empty.
 class DartDetector
 {
 public:
@@ -60,17 +66,25 @@ public:
     std::optional<CameraCalibration> getCalibration(std::size_t camera) const;
     bool isCalibrated() const; // all cameras
 
+    // The ERROR messages about cameras that still don't work, for an app
+    // that connects later. Can be called from any thread.
+    std::vector<common::DeviceMessage> getOpenProblems() const;
+
 private:
     void onCameraStatusChanged(std::size_t camera, bool working);
     void onCalibrationResult(std::size_t camera, const CalibrationResult &result);
     void onBoardEvent(const BoardEvent &event);
     void emitMessage(const common::DeviceMessage &message);
+    void emitError(DetectorError error, const std::string &text);
+    void setOpenProblem(std::size_t camera, std::optional<common::DeviceMessage> problem);
 
     Logger &mLogger;
     MessageHandler mMessageHandler;
     std::filesystem::path mDiagnosticsFolder;
     bool mRunning;
     std::vector<int> mFailedCalibrations; // per camera, in a row; only used by the calibration's thread
+    mutable std::mutex mProblemMutex;
+    std::vector<std::optional<common::DeviceMessage>> mOpenProblems; // per camera, guarded by mProblemMutex
     // Last, because their threads use the members above.
     CameraGroup mCameras;
     AutoCalibration mCalibration;

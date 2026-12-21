@@ -1,7 +1,7 @@
 # Built from the top-level CMakeLists.txt with -DDARTOMAT_BUILD_DETECTION=ON.
 project(DartomatDetection VERSION 0.1.0 LANGUAGES CXX)
 
-find_package(Qt6 REQUIRED COMPONENTS Core)
+find_package(Qt6 REQUIRED COMPONENTS Core Bluetooth)
 find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc imgcodecs videoio calib3d)
 find_package(Threads REQUIRED)
 
@@ -87,6 +87,23 @@ add_library(DartomatDetectionHost STATIC
 
 target_link_libraries(DartomatDetectionHost PUBLIC
     DartomatDetectionConfig
+)
+
+# The link to the app on another device: a Bluetooth LE peripheral.
+add_library(DartomatDetectionBluetooth STATIC
+    bluetooth/AppLink.cpp
+    bluetooth/AppLink.h
+    bluetooth/BlePeripheral.cpp
+    bluetooth/BlePeripheral.h
+    bluetooth/LinePeripheral.h
+)
+
+set_target_properties(DartomatDetectionBluetooth PROPERTIES AUTOMOC ON)
+
+target_link_libraries(DartomatDetectionBluetooth PUBLIC
+    DartomatDetection
+    Qt6::Core
+    Qt6::Bluetooth
 )
 
 add_subdirectory(detector)

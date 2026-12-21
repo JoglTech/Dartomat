@@ -3,7 +3,29 @@
 #include <algorithm>
 #include <utility>
 
+#include <opencv2/core.hpp>
+
 namespace dartomat::detection {
+
+namespace {
+
+// Somebody may be standing in front of the board.
+constexpr int kMaxChecks = 8;
+// Two calibrations of the same view differ by up to 1 pixel.
+constexpr double kMovedPixels = 2.5;
+
+// How far apart the models see the board's edge at most, in pixels.
+double findShift(const CameraModel &first, const CameraModel &second)
+{
+    double shift = 0;
+    for (int angle = 0; angle < 360; angle += 30) {
+        const common::BoardPosition position = common::boardPositionAt(common::kDoubleOuterRadius, angle);
+        shift = std::max(shift, cv::norm(first.project(position) - second.project(position)));
+    }
+    return shift;
+}
+
+} // namespace
 
 AutoCalibration::AutoCalibration(const CameraGroup &cameras, std::chrono::milliseconds retryInterval)
     : mCameras(cameras)
@@ -53,8 +75,26 @@ void AutoCalibration::recalibrate(std::size_t camera)
         const std::lock_guard lock(mMutex);
         State &state = mStates[camera];
         state.calibration.reset();
+        state.candidate.reset();
+        state.checksLeft = 0;
         state.usedPicture = lastPicture;
         ++state.request;
+    }
+    mCondition.notify_all();
+}
+
+void AutoCalibration::verify()
+{
+    for (std::size_t camera = 0; camera < mCameras.getCameraCount(); ++camera) {
+        const auto lastPicture = mCameras.getLatestFrame(camera).timestamp;
+        const std::lock_guard lock(mMutex);
+        State &state = mStates[camera];
+        if (state.calibration) {
+            state.checksLeft = kMaxChecks;
+            state.candidate.reset();
+            state.usedPicture = lastPicture;
+            ++state.request; // a check of an older picture no longer counts
+        }
     }
     mCondition.notify_all();
 }
@@ -77,6 +117,12 @@ bool AutoCalibration::isCompleteLocked() const
                        [](const State &state) { return state.calibration.has_value(); });
 }
 
+bool AutoCalibration::isIdleLocked() const
+{
+    return isCompleteLocked()
+        && std::all_of(mStates.begin(), mStates.end(), [](const State &state) { return state.checksLeft == 0; });
+}
+
 void AutoCalibration::run()
 {
     // The first pictures arrive within a moment, so look often at first.
@@ -93,7 +139,7 @@ void AutoCalibration::run()
         }
 
         std::unique_lock lock(mMutex);
-        mCondition.wait(lock, [this] { return mStopping || !isCompleteLocked(); });
+        mCondition.wait(lock, [this] { return mStopping || !isIdleLocked(); });
         const auto pause = waitingForPictures ? std::min(mRetryInterval, kPictureInterval) : mRetryInterval;
         if (mCondition.wait_for(lock, pause, [this] { return mStopping; })) {
             return;
@@ -111,7 +157,7 @@ void AutoCalibration::calibrate(std::size_t camera)
     {
         const std::lock_guard lock(mMutex);
         State &state = mStates[camera];
-        if (mStopping || state.calibration || state.usedPicture == frame.timestamp) {
+        if (mStopping || (state.calibration && state.checksLeft == 0) || state.usedPicture == frame.timestamp) {
             return;
         }
         state.usedPicture = frame.timestamp;
@@ -123,15 +169,57 @@ void AutoCalibration::calibrate(std::size_t camera)
     }
 
     const CalibrationResult result = calibrateCamera(picture);
+    bool checking = false;
     {
         const std::lock_guard lock(mMutex);
         if (mStates[camera].request != request) {
             return; // outdated by now
         }
-        mStates[camera].calibration = result.calibration;
+        if (mStates[camera].calibration) {
+            checking = true;
+        } else {
+            mStates[camera].calibration = result.calibration;
+        }
+    }
+    if (checking) {
+        check(camera, result);
+        return;
     }
     if (mResultHandler) {
         mResultHandler(camera, result);
+    }
+}
+
+void AutoCalibration::check(std::size_t camera, const CalibrationResult &result)
+{
+    {
+        const std::lock_guard lock(mMutex);
+        State &state = mStates[camera];
+        if (!state.calibration || state.checksLeft == 0) {
+            return; // recalibrate() was faster
+        }
+        --state.checksLeft;
+        if (!result.calibration) {
+            return;
+        }
+        const CameraModel &model = result.calibration->model;
+        if (findShift(state.calibration->model, model) < kMovedPixels) {
+            state.checksLeft = 0;
+            state.candidate.reset();
+            return;
+        }
+        if (!state.candidate || findShift(state.candidate->model, model) >= kMovedPixels) {
+            state.candidate = result.calibration;
+            return;
+        }
+        state.calibration = result.calibration;
+        state.checksLeft = 0;
+        state.candidate.reset();
+    }
+    if (mResultHandler) {
+        CalibrationResult replaced = result;
+        replaced.moved = true;
+        mResultHandler(camera, replaced);
     }
 }
 

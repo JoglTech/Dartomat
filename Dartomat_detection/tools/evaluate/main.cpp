@@ -29,6 +29,29 @@ double toSeconds(std::chrono::microseconds time)
     return std::chrono::duration<double>(time).count();
 }
 
+std::string describe(BoardEventType type)
+{
+    switch (type) {
+    case BoardEventType::Dart:
+        return "(dart)";
+    case BoardEventType::DartRemoved:
+        return "(dart removed)";
+    case BoardEventType::DartsRemoved:
+        return "(darts removed)";
+    case BoardEventType::DartFellOut:
+        return "(dart fell out)";
+    case BoardEventType::Takeout:
+        return "(takeout)";
+    case BoardEventType::Unclear:
+        return "(unclear)";
+    case BoardEventType::Disturbed:
+        return "(disturbed)";
+    case BoardEventType::TooDark:
+        return "(too dark)";
+    }
+    return {};
+}
+
 struct Counts
 {
     int right = 0;
@@ -97,12 +120,8 @@ Counts compare(const Recording &recording, const std::vector<BoardEvent> &events
         bool found = false;
         for (; next < events.size() && events[next].timestamp <= time; ++next) {
             const BoardEvent &event = events[next];
-            if (event.type == BoardEventType::DartRemoved) {
-                report(event, "(dart removed)", "");
-                continue;
-            }
-            if (event.type == BoardEventType::Unclear) {
-                report(event, "(unclear)", "");
+            if (event.type != BoardEventType::Dart && event.type != BoardEventType::Takeout) {
+                report(event, describe(event.type), "");
                 continue;
             }
             const std::string message =
