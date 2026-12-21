@@ -33,10 +33,13 @@ class TemporaryFolder
 {
 public:
     TemporaryFolder()
-        : mPath(std::filesystem::temp_directory_path()
-                / ("dartomat-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())))
     {
-        std::filesystem::create_directories(mPath);
+        // Tests may run at the same time: only a folder that didn't exist
+        // before is really ours.
+        do {
+            mPath = std::filesystem::temp_directory_path()
+                / ("dartomat-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        } while (!std::filesystem::create_directory(mPath));
     }
     ~TemporaryFolder()
     {

@@ -1,26 +1,30 @@
 // dartomat-detector -- the detection as a program for the Raspberry Pi.
 //
 //   dartomat-detector --init-config      find the cameras, write a configuration
-//   dartomat-detector --check            run the cameras briefly and report on them
+//   dartomat-detector --check            run the cameras briefly, calibrate, report
 //   dartomat-detector                    run until Ctrl+C / SIGTERM
 //   dartomat-detector --replay <folder>  use a recording instead of cameras
 //
-// So far it captures from the cameras and logs the messages the app would
-// get; detection and the Bluetooth link follow (see PROJECT_PLAN.md).
+// So far it captures from the cameras, calibrates itself and logs the
+// messages the app would get; detection and the Bluetooth link follow (see PROJECT_PLAN.md).
 
 #include <cmath>
+#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QStandardPaths>
 #include <QTimer>
 
 #include <opencv2/core.hpp>
+#include <opencv2/imgcodecs.hpp>
 
+#include "calibration/BoardOverlay.h"
 #include "config/ConfigFile.h"
 #include "host/HostSupport.h"
 #include "logging/Logger.h"
@@ -36,14 +40,19 @@ using namespace dartomat::detection;
 namespace {
 
 constexpr int kCheckDurationMs = 5000;
+constexpr int kCalibrationTimeoutMs = 15000; // from the start of the check
 constexpr int kFinishedCheckIntervalMs = 100;
 // Slower than this share of the configured frame rate fails the check.
 constexpr double kMinFrameRateShare = 0.9;
 
+QString dataFolder()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/dartomat");
+}
+
 QString defaultLogPath()
 {
-    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
-        + QStringLiteral("/dartomat/detector.log");
+    return dataFolder() + QStringLiteral("/detector.log");
 }
 
 int initConfig(const QString &path)
@@ -112,6 +121,38 @@ bool reportCameras(const CameraGroup &cameras, const CaptureConfig &expected, Lo
     return allGood;
 }
 
+// Saves a picture per camera with the board drawn where the calibration has
+// it; returns whether all cameras are calibrated.
+bool reportCalibration(const DartDetector &detector, const std::filesystem::path &folder, Logger &logger)
+{
+    std::error_code ignored; // writing the pictures fails then, too
+    std::filesystem::create_directories(folder, ignored);
+    bool allGood = true;
+    const CameraGroup &cameras = detector.getCameras();
+    for (std::size_t i = 0; i < cameras.getCameraCount(); ++i) {
+        const std::string name = cameras.getCameraName(i);
+        const auto calibration = detector.getCalibration(i);
+        const cv::Mat picture = decodeFrame(cameras.getLatestFrame(i));
+        if (!calibration || picture.empty()) {
+            logger.error("Camera \"" + name + "\": not calibrated");
+            allGood = false;
+            continue;
+        }
+        const std::string file = (folder / ("calibration-" + name + ".jpg")).string();
+        bool written = false;
+        try {
+            written = cv::imwrite(file, drawBoardOverlay(picture, calibration->model));
+        } catch (const cv::Exception &) {
+        }
+        if (written) {
+            logger.info("Control picture: " + file);
+        } else {
+            logger.warning("Cannot write " + file);
+        }
+    }
+    return allGood;
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -127,12 +168,16 @@ int main(int argc, char *argv[])
     const QCommandLineOption initOption(QStringLiteral("init-config"),
                                         QStringLiteral("Find the connected cameras and write a new configuration."));
     const QCommandLineOption checkOption(QStringLiteral("check"),
-                                         QStringLiteral("Run the cameras briefly, report on them, then exit."));
+                                         QStringLiteral("Run the cameras briefly, calibrate, report, then exit."));
+    const QCommandLineOption picturesOption(QStringLiteral("pictures"),
+                                            QStringLiteral("Where --check saves its control pictures (default: %1).")
+                                                .arg(dataFolder()),
+                                            QStringLiteral("folder"), dataFolder());
     const QCommandLineOption replayOption(QStringLiteral("replay"),
                                           QStringLiteral("Use a recording instead of the cameras. No configuration "
                                                          "needed. With --check at full speed."),
                                           QStringLiteral("folder"));
-    parser.addOptions({ configOption, initOption, checkOption, replayOption });
+    parser.addOptions({ configOption, initOption, checkOption, picturesOption, replayOption });
     parser.process(app);
 
     const QString configPath = parser.value(configOption);
@@ -183,14 +228,23 @@ int main(int argc, char *argv[])
 
     quitOnSignal(app);
     QTimer finishedTimer;
-    QObject::connect(&finishedTimer, &QTimer::timeout, &app, [&detector] {
-        if (detector.getCameras().isFinished()) {
+    QElapsedTimer elapsed;
+    elapsed.start();
+    QObject::connect(&finishedTimer, &QTimer::timeout, &app, [&detector, &elapsed, checking, replaying] {
+        const bool finished = detector.getCameras().isFinished();
+        if (!checking) {
+            if (finished) {
+                QCoreApplication::quit();
+            }
+            return;
+        }
+        const bool seenEnough = replaying ? finished : elapsed.hasExpired(kCheckDurationMs);
+        if (seenEnough && (detector.isCalibrated() || elapsed.hasExpired(kCalibrationTimeoutMs))) {
             QCoreApplication::quit();
         }
     });
     finishedTimer.start(kFinishedCheckIntervalMs);
     if (checking && !replaying) {
-        QTimer::singleShot(kCheckDurationMs, &app, &QCoreApplication::quit);
         logger.info("Checking the cameras for " + std::to_string(kCheckDurationMs / 1000) + " seconds");
     } else if (!checking) {
         logger.info("Running, stop with Ctrl+C (dart detection is not implemented yet)");
@@ -198,8 +252,9 @@ int main(int argc, char *argv[])
 
     const int exitCode = app.exec();
     detector.stop();
-    const bool allGood = reportCameras(detector.getCameras(), capture, logger);
+    bool allGood = reportCameras(detector.getCameras(), capture, logger);
     if (checking) {
+        allGood = reportCalibration(detector, parser.value(picturesOption).toStdString(), logger) && allGood;
         if (allGood) {
             logger.info("Check passed");
         } else {

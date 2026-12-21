@@ -1,8 +1,10 @@
 # Shared, Qt-free code used by both the app and the detection: the board's
-# ring type and the Dartomat line protocol (HIT, CAPABILITIES, ...).
+# geometry and the Dartomat line protocol (HIT, CAPABILITIES, ...).
 project(DartomatCommon LANGUAGES CXX)
 
 add_library(DartomatCommon STATIC
+    board/BoardGeometry.cpp
+    board/BoardGeometry.h
     board/Ring.h
     protocol/DartShorthand.cpp
     protocol/DartShorthand.h

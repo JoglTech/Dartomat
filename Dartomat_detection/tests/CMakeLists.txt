@@ -13,3 +13,8 @@ add_test(NAME test_dart_detector COMMAND test_dart_detector)
 add_executable(test_recording test_recording.cpp TestSupport.h)
 target_link_libraries(test_recording PRIVATE DartomatDetection)
 add_test(NAME test_recording COMMAND test_recording)
+
+add_executable(test_calibration test_calibration.cpp TestCameras.h TestSupport.h)
+target_link_libraries(test_calibration PRIVATE DartomatDetection)
+target_compile_definitions(test_calibration PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+add_test(NAME test_calibration COMMAND test_calibration)

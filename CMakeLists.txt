@@ -13,6 +13,12 @@ project(Dartomat LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Without optimization the image processing would be several times slower.
+get_property(isMultiConfig GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(NOT CMAKE_BUILD_TYPE AND NOT isMultiConfig)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Debug, Release, RelWithDebInfo or MinSizeRel" FORCE)
+endif()
+
 option(DARTOMAT_BUILD_APP "Build the Dartomat app" ON)
 option(DARTOMAT_BUILD_DETECTION "Build the dart detection (Raspberry Pi)" OFF)
 option(DARTOMAT_BUILD_TESTS "Build the test suites" ON)

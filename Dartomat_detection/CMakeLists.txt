@@ -2,12 +2,26 @@
 project(DartomatDetection VERSION 0.1.0 LANGUAGES CXX)
 
 find_package(Qt6 REQUIRED COMPONENTS Core)
-find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc imgcodecs videoio)
+find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc imgcodecs videoio calib3d)
 find_package(Threads REQUIRED)
 
 # The detection itself. Free of Qt, Bluetooth and the app: it emits
 # DeviceMessages, and the program using it decides where they go.
 add_library(DartomatDetection STATIC
+    calibration/AutoCalibration.cpp
+    calibration/AutoCalibration.h
+    calibration/BoardCalibrator.cpp
+    calibration/BoardCalibrator.h
+    calibration/BoardOverlay.cpp
+    calibration/BoardOverlay.h
+    calibration/CameraModel.cpp
+    calibration/CameraModel.h
+    calibration/ModelFitter.cpp
+    calibration/ModelFitter.h
+    calibration/NumberRing.cpp
+    calibration/NumberRing.h
+    calibration/RoughBoardFinder.cpp
+    calibration/RoughBoardFinder.h
     config/DetectorConfig.cpp
     config/DetectorConfig.h
     logging/Logger.cpp

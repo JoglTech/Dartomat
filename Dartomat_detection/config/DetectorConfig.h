@@ -24,7 +24,9 @@ struct CaptureConfig
     int width = 1280;
     int height = 720;
     int framesPerSecond = 30;
-    int exposure = 166;      // in 0.1 ms
+    // The camera's own scale: higher is brighter. Nominally 0.1 ms, but our
+    // cameras get brighter up to at least 2000 while still delivering 30 fps.
+    int exposure = 1000;
     int whiteBalance = 4600; // in Kelvin
 };
 
@@ -34,8 +36,8 @@ struct LoggingConfig
     std::string file; // empty: the program's default location
 };
 
-// Everything the detection can be configured with. Detection thresholds and
-// calibration data join in the phases that introduce them.
+// Everything the detection can be configured with. The calibration isn't
+// part of it: the detection makes a new one at every start.
 struct DetectorConfig
 {
     std::string boardName = "Dartomat Board"; // shown in the app's device list

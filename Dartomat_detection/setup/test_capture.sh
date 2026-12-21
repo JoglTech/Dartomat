@@ -5,13 +5,13 @@
 #
 #   Dartomat_detection/setup/test_capture.sh [/dev/videoN ...]
 #
-# EXPOSURE=300 ./test_capture.sh   other exposure (unit 0.1 ms, default 166)
+# EXPOSURE=300 ./test_capture.sh   other exposure (higher is brighter, default 1000)
 # Pictures go to ./camera_test/. The camera settings are reset afterwards.
 set -euo pipefail
 
 command -v v4l2-ctl >/dev/null || { echo "v4l2-ctl missing: sudo apt install v4l-utils" >&2; exit 1; }
 
-exposure="${EXPOSURE:-166}"
+exposure="${EXPOSURE:-1000}"
 frames=300
 out="camera_test"
 

@@ -23,11 +23,26 @@ First start, with all cameras plugged in:
 ```
 
 `--check` runs all cameras for five seconds and fails if one doesn't
-deliver the configured size and frame rate. The reported brightness helps
+deliver the configured size and frame rate or can't be calibrated. The reported brightness helps
 with setting `capture.exposure`.
 
 Only one program can use a camera at a time, so stop other dart software
 (e.g. Autodarts) first.
+
+## Calibration
+
+Happens by itself at every start and whenever a camera was unplugged. There
+is nothing to align or mark: each camera is located from a picture of the
+board, using its rings and wires, and the 20 is found by reading the number
+ring. Darts may stay in the board, but nobody should stand in front of it;
+until the board is visible all around, the detector keeps trying and tells
+the app after a few seconds (`ERROR 3`). After moving a camera while the
+detector runs, restart it.
+
+`--check` saves a control picture per camera, `calibration-<camera>.jpg`, in
+`~/.local/share/dartomat/` (or the folder given with `--pictures`). The
+drawn lines must lie on the wires and the yellow numbers next to the real
+ones.
 
 ## Recordings
 
@@ -73,7 +88,7 @@ Missing settings use the defaults shown; unknown ones cause a warning.
 | `cameras[].enabled` | `true` | At least two cameras must be enabled |
 | `capture.width`, `.height` | `1280`, `720` | Picture size |
 | `capture.framesPerSecond` | `30` | |
-| `capture.exposure` | `166` | Fixed exposure in 0.1 ms |
+| `capture.exposure` | `1000` | Fixed exposure on the camera's own scale, higher is brighter. White fields should be bright but not washed out |
 | `capture.whiteBalance` | `4600` | Fixed white balance in Kelvin |
 | `logging.level` | `info` | `debug`, `info`, `warning` or `error` |
 | `logging.file` | empty | Empty: `~/.local/share/dartomat/detector.log`. At 5 MB it moves to `detector.log.1` |

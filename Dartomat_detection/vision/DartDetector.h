@@ -3,8 +3,10 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
+#include "calibration/AutoCalibration.h"
 #include "logging/Logger.h"
 #include "protocol/DeviceMessage.h"
 #include "vision/CameraGroup.h"
@@ -15,7 +17,8 @@ namespace dartomat::detection {
 enum class DetectorError
 {
     CameraMissing = 1, // not there at the start
-    CameraLost = 2     // stopped working while running
+    CameraLost = 2, // stopped working while running
+    NotCalibrated = 3 // can't make out the board; it keeps trying
 };
 
 // The detection as its hosts see it: give it cameras (live or a recording),
@@ -23,8 +26,8 @@ enum class DetectorError
 // the host decides where the messages go (BLE on the Pi, in-process in the
 // app's all-in-one mode).
 //
-// So far it only watches over the cameras; detecting darts follows in
-// Phase 4 (see PROJECT_PLAN.md).
+// It calibrates itself after every start and whenever a camera comes back.
+// Detecting darts follows in Phase 4 (see PROJECT_PLAN.md).
 class DartDetector
 {
 public:
@@ -32,6 +35,7 @@ public:
 
     // The logger must outlive the detector.
     DartDetector(std::vector<std::unique_ptr<CameraSource>> cameras, Logger &logger);
+    ~DartDetector();
 
     // Set before start(). Called from the detector's threads.
     void setMessageHandler(MessageHandler handler);
@@ -45,14 +49,22 @@ public:
     // Frame rates, latest pictures, end of a recording.
     const CameraGroup &getCameras() const;
 
+    // Empty until the camera is calibrated.
+    std::optional<CameraCalibration> getCalibration(std::size_t camera) const;
+    bool isCalibrated() const; // all cameras
+
 private:
     void onCameraStatusChanged(std::size_t camera, bool working);
+    void onCalibrationResult(std::size_t camera, const CalibrationResult &result);
     void emitMessage(const common::DeviceMessage &message);
 
     Logger &mLogger;
     MessageHandler mMessageHandler;
     bool mRunning;
-    CameraGroup mCameras; // last: its threads use the members above
+    std::vector<int> mFailedCalibrations; // per camera, in a row; only used by the calibration's thread
+    // Last, because their threads use the members above.
+    CameraGroup mCameras;
+    AutoCalibration mCalibration;
 };
 
 } // namespace dartomat::detection

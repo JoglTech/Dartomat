@@ -87,6 +87,9 @@ void testRoundTrip()
 
     auto cameras = createReplayCameras(recording, ReplaySpeed::AsFastAsPossible);
     expect(cameras.size() == 2 && cameras[1]->getName() == "right side", "one replay camera per camera");
+    if (cameras.size() != 2) {
+        return;
+    }
     for (int round = 0; round < 2; ++round) {
         expect(cameras[1]->open(), "replay opens (again)");
         std::vector<Frame> frames;
