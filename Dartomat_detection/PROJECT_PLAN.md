@@ -6,7 +6,7 @@ Dartomat app as a scoring board would: `HIT`, `TAKEOUT`, … over Bluetooth
 LE. The protocol is in `../Dartomat_common/protocol/` (shared with the
 app) and described in the app's `PROJECT_PLAN.md`, Phase 3.
 
-Status: **planning — nothing implemented yet.** All decisions are settled;
+Status: **Phase 1 done except for the check on the Pi.** All decisions are settled;
 the phases are worked through in order. Check items off as you go.
 
 **Current focus**: the Raspberry Pi is the detection unit; every other
@@ -38,17 +38,19 @@ Dartomat/
 │   ├── protocol/           DartomatProtocol, DeviceMessage, DeviceCapabilities
 │   └── tests/
 ├── Dartomat_app/           the app (display)
-└── Dartomat_detection/     the detection (setup/ and tools/ exist; the rest is created in Phase 1)
+└── Dartomat_detection/     the detection (geometry/ and calibration/ follow in Phase 3)
     ├── geometry/           Qt/OpenCV-free maths: calibration model, triangulation, position → sector/ring
     ├── vision/             OpenCV: camera capture, recording/replay, detection pipeline, game events
-    ├── detector/           Pi service: Qt Core + BLE peripheral, config, logging
+    ├── config/             settings (struct + JSON file)
+    ├── logging/            log to console and file
+    ├── detector/           Pi service: Qt Core + BLE peripheral
     ├── calibration/        calibration tool (D6)
     ├── setup/              Pi install and camera check scripts
     ├── tools/              small standalone helpers (e.g. ble_check)
     └── tests/
 ```
 
-`geometry/` + `vision/` form the library `DartomatDetection`; `detector/` and later the app are its hosts. Include paths are relative to each project's folder (`"protocol/…"`, `"vision/…"`), so **top-level folder names must be unique across the three projects** (the app already uses `core/`, `device/`, `storage/`, `app/`).
+`geometry/`, `vision/`, `logging/` and the settings struct form the library `DartomatDetection`; reading the JSON file is a separate small library (`DartomatDetectionConfig`, Qt Core); `detector/` and later the app are its hosts. Include paths are relative to each project's folder (`"protocol/…"`, `"vision/…"`), so **top-level folder names must be unique across the three projects** (the app already uses `core/`, `device/`, `storage/`, `app/`).
 
 Pi build: `cmake -S . -B build -DDARTOMAT_BUILD_APP=OFF -DDARTOMAT_BUILD_DETECTION=ON`.
 
@@ -72,6 +74,7 @@ Pi build: `cmake -S . -B build -DDARTOMAT_BUILD_APP=OFF -DDARTOMAT_BUILD_DETECTI
 - **Same machine**: a computer can't connect to its own BLE peripheral. That's why all-in-one mode uses the in-process `LocalDetection` transport instead of BLE.
 - **Lighting** strongly affects image processing. A ring light around the board (even, shadow-free) is practically required. It's planned in as part of the hardware.
 - **USB bandwidth**: several webcams on one USB controller can hit bandwidth limits. Mitigation: lower resolution/frame rate, MJPEG mode, spread over ports. The Pi 5's USB ports have separate controllers.
+- **Autodarts on the same Pi**: a camera can only be streamed by one program at a time. If Autodarts runs on this Pi, stop it before starting our detection.
 - **USB webcams aren't hardware-synchronized.** That's acceptable: positions are evaluated only once the dart has come to rest (several still frames), not during flight.
 
 ---
@@ -93,9 +96,9 @@ Tools for this phase (in this folder):
 - Buy one first and check it with `check_cameras.sh` before buying the rest
 
 - [x] Choose the webcams per the requirements above; check with `check_cameras.sh` — 3× HBVCAM USB Camera, checked 2026-12-21: MJPEG 1280×720 at 30 fps, manual exposure and white balance, no focus control (fixed or lens ring)
-- [ ] All three cameras at once at 1280×720/30 fps with manual exposure; pictures sharp and showing the board: `setup/test_capture.sh`
-- [ ] Mounting: camera positions/angles around the board (approx. 120° apart for 3 cameras), close to the board surface, rigidly fixed
-- [ ] Lighting: ring light around the board
+- [x] All three cameras at once, pictures usable — not measured with `setup/test_capture.sh`; accepted 2026-12-21 because the same setup already works very well with Autodarts
+- [x] Mounting: camera positions/angles around the board (approx. 120° apart for 3 cameras), close to the board surface, rigidly fixed
+- [x] Lighting: in place as part of the setup proven with Autodarts
 - [x] Set up the Raspberry Pi 5: Raspberry Pi OS 64-bit (trixie), `setup/install_pi.sh`
 - [x] BLE check tool `dartomat-ble-check` (builds on macOS; Linux peripheral via BlueZ D-Bus, BlueZ ≥ 5.56)
 - [x] Run `dartomat-ble-check` on the Pi: the app (macOS) finds "Dartomat Board", connects, and typed hits arrive in a game — confirmed 2026-12-21
@@ -103,13 +106,14 @@ Tools for this phase (in this folder):
 
 ## Phase 1 — Project Skeleton
 
-- [ ] CMake project per the repository layout: library `DartomatDetection` (`geometry/` + `vision/`), executable `dartomat-detector`, option `DARTOMAT_BUILD_DETECTION` in the top-level `CMakeLists.txt`
+- [x] CMake project per the repository layout: library `DartomatDetection`, executable `dartomat-detector`, option `DARTOMAT_BUILD_DETECTION` in the top-level `CMakeLists.txt`. `geometry/` starts with its first code (Phase 3); OpenCV is linked from Phase 2 on
 - [x] Shared protocol library per D3 (incl. adapting the app's build) — done 2026-12-09
-- [ ] Keep the library free of BLE and app specifics: it emits `DeviceMessage`s, the host decides where they go
-- [ ] Build natively on the Pi (with build instructions); the core, tests and replay also build on the Mac for development
-- [ ] Configuration file (cameras, resolution, thresholds, calibration data), e.g. JSON or INI
-- [ ] Logging (levels, file on the Pi)
-- [ ] Unit-test setup (same plain-CTest style as the app)
+- [x] Keep the library free of BLE, Qt and app specifics: `DartDetector` emits `DeviceMessage`s, the host decides where they go
+- [x] Configuration file: JSON (Qt Core), `--init-config` finds the cameras by USB port and writes it. Detection thresholds and calibration data join in the phases that introduce them
+- [x] Logging: levels, console and file, size-limited
+- [x] Unit-test setup (same plain-CTest style as the app)
+- [x] Build instructions (`README.md`); builds and passes its tests on the Mac
+- [ ] Build on the Pi, tests pass, `--init-config` finds all three cameras and `--check` passes
 
 ## Phase 2 — Camera Capture
 

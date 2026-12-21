@@ -1,0 +1,11 @@
+add_executable(test_logger test_logger.cpp TestSupport.h)
+target_link_libraries(test_logger PRIVATE DartomatDetection)
+add_test(NAME test_logger COMMAND test_logger)
+
+add_executable(test_detector_config test_detector_config.cpp TestSupport.h)
+target_link_libraries(test_detector_config PRIVATE DartomatDetectionConfig)
+add_test(NAME test_detector_config COMMAND test_detector_config)
+
+add_executable(test_dart_detector test_dart_detector.cpp TestSupport.h)
+target_link_libraries(test_dart_detector PRIVATE DartomatDetection)
+add_test(NAME test_dart_detector COMMAND test_dart_detector)
