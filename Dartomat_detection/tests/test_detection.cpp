@@ -392,7 +392,7 @@ void testNoiseIsNoRemoval()
 {
     // One pixel that changed says nothing about a dart that was pulled out.
     const JpegSet pictures = load("empty");
-    DartView view { *getModels()[0], decodeFrame({ pictures[0], {} }), decodeFrame({ pictures[0], {} }), {}, 0 };
+    DartView view { *getModels()[0], decodeFrame({ pictures[0], {} }), decodeFrame({ pictures[0], {} }), {}, 0, {} };
     view.change.mask = cv::Mat1b::zeros(view.before.size());
     const cv::Point2d place = view.model.project(common::boardPositionAt(130, 0));
     // Only every other pixel is looked at.

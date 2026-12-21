@@ -21,6 +21,8 @@ struct DartView
     cv::Mat after;
     PictureChange change; // between the two
     std::size_t camera = 0;
+    // The darts that were in the board already (before), if known.
+    cv::Mat1b otherDarts;
 };
 
 struct FoundDart
@@ -46,7 +48,8 @@ inline constexpr int kMaxDartPixels = 14000;
 // the axis itself, which leads to the point where it meets the board. The
 // tip needn't be visible for that. Returns nothing if the change doesn't
 // look like exactly one dart in at least two cameras; the problem then says
-// why, for the log.
+// why, for the log. A camera that sees the dart mostly in front of or
+// behind another one is left out if the other two suffice.
 std::optional<FoundDart> findDart(const std::vector<DartView> &views, std::string *problem = nullptr);
 
 // Whether things appeared on the board (0) or disappeared from it (1). The

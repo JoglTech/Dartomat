@@ -381,6 +381,17 @@ BoardWatcher::Finding BoardWatcher::recognize(Reference &reference, const std::v
         takeOut(reference, pictures);
         return Finding::Understood;
     }
+    if (reference.dartCount > 0 && mPending != Pending::Takeout) {
+        for (DartView &view : views) {
+            const cv::Mat &empty = reference.empty[view.camera];
+            const cv::Mat &before = reference.before[view.camera];
+            if (!empty.empty() && !before.empty()) {
+                const Camera &camera = mCameras[view.camera];
+                view.otherDarts =
+                    comparePictures(matchBrightness(empty, before, camera.surface), before, camera.dartSpace).mask;
+            }
+        }
+    }
     const auto dart = findDart(views, &problem);
     if (!dart) {
         return Finding::Unknown;
@@ -484,7 +495,7 @@ std::vector<DartView> BoardWatcher::compare(const std::vector<cv::Mat> &before, 
         if (before[i].empty() || after[i].empty()) {
             continue;
         }
-        DartView view { *camera.model, matchBrightness(before[i], after[i], camera.surface), after[i], {}, i };
+        DartView view { *camera.model, matchBrightness(before[i], after[i], camera.surface), after[i], {}, i, {} };
         view.change = comparePictures(view.before, view.after, camera.dartSpace);
         views.push_back(std::move(view));
     }

@@ -374,7 +374,51 @@ double findRemovedShare(const std::vector<DartView> &views)
     return removed + added > kMinEvidence ? removed / (removed + added) : 0;
 }
 
+namespace {
+
+// The share of the change that lies on darts which were there before: the
+// new dart covers them or is covered by them, or nudged them.
+double findOverlap(const DartView &view)
+{
+    constexpr int kMargin = 3; // pixels
+    const int changed = cv::countNonZero(view.change.mask);
+    if (view.otherDarts.empty() || changed == 0) {
+        return 0;
+    }
+    cv::Mat1b near;
+    cv::dilate(view.otherDarts, near, cv::Mat(), cv::Point(-1, -1), kMargin);
+    return static_cast<double>(cv::countNonZero(view.change.mask & near)) / changed;
+}
+
+std::optional<FoundDart> findDartIn(const std::vector<DartView> &views, std::string *problem);
+
+} // namespace
+
 std::optional<FoundDart> findDart(const std::vector<DartView> &views, std::string *problem)
+{
+    // Measured with darts placed right next to each other: above this, the
+    // camera rather spoils the result.
+    constexpr double kMaxOverlap = 0.6;
+    if (views.size() == 3) {
+        std::vector<double> overlaps;
+        for (const DartView &view : views) {
+            overlaps.push_back(findOverlap(view));
+        }
+        const auto worst = std::max_element(overlaps.begin(), overlaps.end()) - overlaps.begin();
+        if (overlaps[static_cast<std::size_t>(worst)] > kMaxOverlap) {
+            std::vector<DartView> others = views;
+            others.erase(others.begin() + worst);
+            if (auto dart = findDartIn(others, nullptr)) {
+                return dart;
+            }
+        }
+    }
+    return findDartIn(views, problem);
+}
+
+namespace {
+
+std::optional<FoundDart> findDartIn(const std::vector<DartView> &views, std::string *problem)
 {
     const auto fail = [problem](const std::string &text) {
         if (problem) {
@@ -470,5 +514,7 @@ std::optional<FoundDart> findDart(const std::vector<DartView> &views, std::strin
     }
     return dart;
 }
+
+} // namespace
 
 } // namespace dartomat::detection
