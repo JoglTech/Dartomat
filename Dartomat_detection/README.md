@@ -98,7 +98,7 @@ The log says "Ready for darts" when it starts, and shows the position of every d
 and how long it took.
 
 When something changes that isn't recognized as a dart, the cameras disagree
-about one, or it is less than a millimetre from a wire, the pictures from before and after are kept in
+about one, or it is less than 3 mm from a wire, the pictures from before and after are kept in
 `~/.local/share/dartomat/unclear/<date>_<time>/`, together with the reason.
 Only the last 60 cases are kept.
 

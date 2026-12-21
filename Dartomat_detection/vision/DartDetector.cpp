@@ -19,7 +19,8 @@ constexpr int kFailuresUntilError = 5;
 // Darts are usually seen within half a millimetre.
 constexpr double kDoubtfulDisagreement = 1.0; // mm
 // Nearer to a wire a small error of the measurement changes the score.
-constexpr double kCloseToWire = 1.0; // mm
+// Generous while the accuracy is being worked on.
+constexpr double kCloseToWire = 3.0; // mm
 
 // In dim light the reason why a camera can't be calibrated keeps changing.
 constexpr int kDarkFailures = 10;
