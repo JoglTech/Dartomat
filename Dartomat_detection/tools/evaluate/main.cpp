@@ -50,6 +50,12 @@ std::string describe(BoardEventType type)
         return "(too dark)";
     case BoardEventType::BrightAgain:
         return "(bright again)";
+    case BoardEventType::Restless:
+        return "(restless)";
+    case BoardEventType::CalmAgain:
+        return "(calm again)";
+    case BoardEventType::Ready:
+        return "(ready)";
     }
     return {};
 }

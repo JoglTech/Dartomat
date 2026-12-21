@@ -136,6 +136,14 @@ public:
             case BoardEventType::BrightAgain:
                 text += "bright again";
                 break;
+            case BoardEventType::Restless:
+                text += "restless";
+                break;
+            case BoardEventType::CalmAgain:
+                text += "calm again";
+                break;
+            case BoardEventType::Ready:
+                continue; // each scene starts with it
             }
             while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) {
                 text.pop_back(); // the protocol's line end
@@ -144,6 +152,16 @@ public:
         }
         return text;
     }
+    // Alternates between pictures, like a light that flickers.
+    std::string showFlickering(const std::vector<JpegSet> &pictures, int milliseconds)
+    {
+        std::string text;
+        for (int passed = 0; passed < milliseconds; passed += 33) {
+            text += show(pictures[static_cast<std::size_t>(passed / 33) % pictures.size()], 33);
+        }
+        return text;
+    }
+
     std::string show(const std::string &name, int milliseconds = 500) { return show(load(name), milliseconds); }
 
     void replaceModel(std::size_t camera) { mWatcher.setModel(camera, getModels()[camera]); }
@@ -274,6 +292,22 @@ void testLight()
                  "it goes on when the light is back");
 }
 
+void testFlickeringLight()
+{
+    const auto flicker = [](const std::string &name) {
+        return std::vector<JpegSet> { dim(name, 0.8), dim(name, 0.76), dim(name, 0.72), dim(name, 0.7),
+                                      dim(name, 0.75) };
+    };
+    Scene scene;
+    expectEvents(scene.showFlickering(flicker("empty"), 1500), "", "a flickering lamp isn't a movement");
+    expectEvents(scene.showFlickering(flicker("d17"), 1500), "HIT 17 DOUBLE; ", "darts are detected in its light");
+    expectEvents(scene.showFlickering(flicker("empty"), 1500), "TAKEOUT; ", "and so is the takeout");
+
+    const std::vector<JpegSet> moving { load("empty"), load("hand"), load("hand"), load("empty"), load("empty") };
+    expectEvents(scene.showFlickering(moving, 20000), "restless; ", "movement that doesn't end is reported once");
+    expectEvents(scene.show("empty") + scene.show("d17"), "calm again; HIT 17 DOUBLE; ", "and so is its end");
+}
+
 void testUnrecognizedDart()
 {
     Scene scene;
@@ -387,21 +421,24 @@ void testDetector(bool startInTheDark)
             controls[i]->show(dark[i]);
         }
         expect(detector.start(), "the detector starts in the dark");
-        expect(waitUntil([&] { return isLast(1, common::DeviceMessageType::Error); }, 60000), "and complains");
+        expect(waitUntil([&] { return isLast(1, common::DeviceMessageType::Problem); }, 60000), "and complains");
         std::this_thread::sleep_for(std::chrono::seconds(3));
-        const auto problems = detector.getOpenProblems();
-        expect(isLast(1, common::DeviceMessageType::Error) && problems.size() == 1 && problems[0].getErrorCode() == 6,
+        const auto problem = detector.getProblem();
+        expect(isLast(1, common::DeviceMessageType::Problem) && problem && problem->getErrorCode() == 6,
                "once for all cameras");
         for (std::size_t i = 0; i < kCameras; ++i) {
             expect(!detector.getCalibration(i), "nothing is calibrated in the dark");
         }
-        const std::lock_guard lock(mutex);
-        messages.clear();
     }
     show("empty");
     expect(startInTheDark || detector.start(), "the detector starts");
     expect(waitUntil([&] { return detector.isCalibrated(); }, 20000), "and calibrates itself");
-    expect(detector.getOpenProblems().empty(), "nothing is wrong then");
+    if (startInTheDark) {
+        expect(waitUntil([&] { return isLast(2, common::DeviceMessageType::Ready); }), "and tells that it can see");
+        const std::lock_guard lock(mutex);
+        messages.clear();
+    }
+    expect(!detector.getProblem(), "nothing is wrong then");
     // Its first look at the empty board; there is no message for that.
     std::this_thread::sleep_for(std::chrono::milliseconds(1500));
     show("d17");
@@ -431,6 +468,7 @@ int main(int argc, char *argv[])
     }
     if (part.empty() || part == "light") {
         testLight();
+        testFlickeringLight();
         testReplacedModel();
     }
     if (part.empty() || part == "unclear") {

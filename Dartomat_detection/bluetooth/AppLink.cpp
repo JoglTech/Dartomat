@@ -31,10 +31,10 @@ AppLink::AppLink(std::unique_ptr<LinePeripheral> peripheral, const common::Devic
         }
     });
     mReminderTimer.setInterval(reminderIntervalMs);
-    connect(&mReminderTimer, &QTimer::timeout, this, &AppLink::sendProblems);
+    connect(&mReminderTimer, &QTimer::timeout, this, &AppLink::sendProblem);
 }
 
-void AppLink::setProblemSource(MessageSource source)
+void AppLink::setProblemSource(ProblemSource source)
 {
     mProblemSource = std::move(source);
 }
@@ -65,17 +65,17 @@ void AppLink::greet()
 {
     mSinceGreeting.start();
     send(common::DeviceMessage::capabilities(mCapabilities), LogLevel::Info);
-    sendProblems();
+    sendProblem();
     mReminderTimer.start();
 }
 
-void AppLink::sendProblems()
+void AppLink::sendProblem()
 {
     if (!mProblemSource || !mPeripheral->isClientSubscribed()) {
         return;
     }
-    for (const common::DeviceMessage &message : mProblemSource()) {
-        send(message, LogLevel::Info);
+    if (const auto problem = mProblemSource()) {
+        send(*problem, LogLevel::Info);
     }
 }
 

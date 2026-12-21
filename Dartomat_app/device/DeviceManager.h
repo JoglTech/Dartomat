@@ -79,6 +79,10 @@ signals:
     void capabilitiesReceived(const dartomat::common::DeviceCapabilities &capabilities);
     void deviceErrorReceived(int code, const QString &message);
 
+    // Lasts until the next one or until deviceReady().
+    void deviceProblemReceived(int code, const QString &message);
+    void deviceReady();
+
 private:
     void onTransportConnected(DeviceTransport *transport);
     void onTransportDisconnected(DeviceTransport *transport);

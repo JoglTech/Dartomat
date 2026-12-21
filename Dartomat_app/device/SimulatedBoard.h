@@ -46,6 +46,8 @@ public:
     void simulateHit(int sector, core::Ring ring);
     void simulateTakeout();
     void simulateError(int code, const std::string &message);
+    void simulateProblem(int code, const std::string &message);
+    void simulateReady();
 
     // Drops the link as if the board went out of range. Connection
     // attempts fail until `unreachableMs` have passed.

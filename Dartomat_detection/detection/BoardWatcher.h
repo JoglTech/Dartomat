@@ -25,7 +25,10 @@ enum class BoardEventType
     Unclear, // something of a dart's size changed that isn't recognized as one
     Disturbed, // something large changed for good, like the light or a camera's position
     TooDark, // nothing can be seen; reported once
-    BrightAgain // the end of that
+    BrightAgain, // the end of that
+    Restless, // something moves all the time, so nothing can be evaluated; reported once
+    CalmAgain, // the end of that
+    Ready // the board was seen for the first time
 };
 
 struct BoardEvent
@@ -34,7 +37,7 @@ struct BoardEvent
     std::chrono::microseconds timestamp { 0 }; // when it had come to rest
     FoundDart dart; // for Dart and DartRemoved
     int dartCount = 0; // in the board since the last takeout, as far as known
-    std::string problem; // for Unclear, Disturbed and TooDark
+    std::string problem; // for Unclear, Disturbed, TooDark and Restless
     std::vector<DartView> views; // what it was concluded from, if anything
 };
 
@@ -74,6 +77,7 @@ private:
         std::deque<cv::Mat1b> smallPictures; // the last few, to notice movement
         std::deque<Frame> restingFrames; // the last few since the last movement
         std::chrono::microseconds lastMovement { 0 };
+        int movedPixels = 0; // then
     };
 
     // The board as once understood, by camera. Empty pictures: not known.
@@ -106,6 +110,7 @@ private:
     void evaluate(std::chrono::microseconds now);
     bool isTooDark(const std::vector<cv::Mat> &pictures, std::chrono::microseconds now);
     void endDarkness();
+    void watchRestlessness(std::chrono::microseconds now);
     Finding recognize(Reference &reference, const std::vector<cv::Mat> &pictures, std::string &problem);
     void giveUp(const std::vector<cv::Mat> &pictures, const std::string &problem);
     void settle(std::chrono::microseconds now);
@@ -133,6 +138,8 @@ private:
     std::optional<std::chrono::microseconds> mUnclearSince;
     std::optional<std::chrono::microseconds> mDarkSince;
     bool mDarknessReported;
+    std::optional<std::chrono::microseconds> mLastRest;
+    bool mRestlessnessReported;
 };
 
 } // namespace dartomat::detection

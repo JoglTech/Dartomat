@@ -101,7 +101,11 @@ std::optional<DeviceMessage> DartomatProtocol::decode(const std::string &line) c
         return DeviceMessage::takeout();
     }
 
-    if (command == "ERROR") {
+    if (command == "READY") {
+        return DeviceMessage::ready();
+    }
+
+    if (command == "ERROR" || command == "PROBLEM") {
         int code = 0;
         if (!(stream >> code)) {
             return std::nullopt;
@@ -113,7 +117,7 @@ std::optional<DeviceMessage> DartomatProtocol::decode(const std::string &line) c
             message.erase(0, 1);
         }
 
-        return DeviceMessage::error(code, message);
+        return command == "ERROR" ? DeviceMessage::error(code, message) : DeviceMessage::problem(code, message);
     }
 
     return std::nullopt;
@@ -151,6 +155,12 @@ std::string DartomatProtocol::encode(const DeviceMessage &message) const
 
     case DeviceMessageType::Takeout:
         return "TAKEOUT";
+
+    case DeviceMessageType::Problem:
+        return "PROBLEM " + std::to_string(message.getErrorCode()) + " " + message.getErrorMessage();
+
+    case DeviceMessageType::Ready:
+        return "READY";
     }
 
     return "";

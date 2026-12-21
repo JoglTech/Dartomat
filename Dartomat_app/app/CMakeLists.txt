@@ -100,6 +100,7 @@ qt_add_qml_module(Dartomat
         qml/components/SectionCard.qml
         qml/components/MatchConfigEditor.qml
         qml/components/AppSwitch.qml
+        qml/components/BoardProblemBanner.qml
         qml/theme/Colors.qml
         qml/theme/Fonts.qml
         qml/theme/Theme.qml

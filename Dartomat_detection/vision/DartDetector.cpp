@@ -19,7 +19,13 @@ constexpr int kFailuresUntilError = 5;
 // Darts are usually seen within half a millimetre.
 constexpr double kDoubtfulDisagreement = 1.0; // mm
 
-constexpr const char *kTooDarkText = "Too dark to see the board";
+// In dim light the reason why a camera can't be calibrated keeps changing.
+constexpr int kDarkFailures = 10;
+
+common::DeviceMessage makeProblem(DetectorError type, const std::string &text)
+{
+    return common::DeviceMessage::problem(static_cast<int>(type), text);
+}
 
 } // namespace
 
@@ -27,6 +33,7 @@ DartDetector::DartDetector(std::vector<std::unique_ptr<CameraSource>> cameras, L
     : mLogger(logger)
     , mRunning(false)
     , mTooDark(false)
+    , mRestless(false)
     , mCameras(std::move(cameras))
     , mCalibration(mCameras)
     , mDetection(mCameras.getCameraCount())
@@ -69,10 +76,13 @@ bool DartDetector::start()
     }
 
     mFailedCalibrations.assign(mCameras.getCameraCount(), 0);
+    mLastDarkFailures.assign(mCameras.getCameraCount(), -kDarkFailures);
+    mReportedProblem.reset();
     {
         const std::lock_guard lock(mProblemMutex);
-        mOpenProblems.assign(mCameras.getCameraCount(), std::nullopt);
+        mCameraProblems.assign(mCameras.getCameraCount(), std::nullopt);
         mTooDark = false;
+        mRestless = false;
     }
     mDetection.start();
     mCameras.start();
@@ -119,9 +129,7 @@ void DartDetector::onCameraStatusChanged(std::size_t camera, bool working)
     }
     mDetection.setModel(camera, std::nullopt); // the others carry on
     mLogger.error("Camera \"" + name + "\" stopped delivering pictures, trying to reopen it");
-    const std::string text = "Camera " + name + " stopped working";
-    setOpenProblem(camera, common::DeviceMessage::error(static_cast<int>(DetectorError::CameraLost), text));
-    emitError(DetectorError::CameraLost, text);
+    setCameraProblem(camera, makeProblem(DetectorError::CameraLost, "Camera " + name + " stopped working"));
 }
 
 void DartDetector::onCalibrationResult(std::size_t camera, const CalibrationResult &result)
@@ -130,7 +138,8 @@ void DartDetector::onCalibrationResult(std::size_t camera, const CalibrationResu
     int &failures = mFailedCalibrations[camera];
     if (result.calibration) {
         failures = 0;
-        setOpenProblem(camera, std::nullopt);
+        mLastDarkFailures[camera] = -kDarkFailures;
+        setCameraProblem(camera, std::nullopt);
         if (result.moved) {
             mLogger.warning("Camera \"" + name + "\" was moved");
         }
@@ -149,23 +158,19 @@ void DartDetector::onCalibrationResult(std::size_t camera, const CalibrationResu
     if (failures == 1) {
         mLogger.warning("Camera \"" + name + "\" not calibrated yet: " + result.problem + "; trying again");
     }
+    if (result.tooDark) {
+        mLastDarkFailures[camera] = failures;
+    }
     if (failures < kFailuresUntilError) {
         return;
     }
-    const auto code = static_cast<int>(result.tooDark ? DetectorError::TooDark : DetectorError::NotCalibrated);
-    const auto message =
-        common::DeviceMessage::error(code, result.tooDark ? kTooDarkText : "Camera " + name + ": " + result.problem);
-    // The light affects all cameras: one message is enough.
-    const std::vector<common::DeviceMessage> known = getOpenProblems();
-    const bool isNew = std::none_of(known.begin(), known.end(), [&](const common::DeviceMessage &problem) {
-        return problem.getErrorMessage() == message.getErrorMessage();
-    });
-    setOpenProblem(camera, message);
     if (failures == kFailuresUntilError) {
         mLogger.error("Camera \"" + name + "\" still not calibrated: " + result.problem);
     }
-    if (isNew && (failures == kFailuresUntilError || result.tooDark)) {
-        emitMessage(message);
+    if (failures - mLastDarkFailures[camera] < kDarkFailures) {
+        setCameraProblem(camera, makeProblem(DetectorError::TooDark, "Too dark to see the board"));
+    } else {
+        setCameraProblem(camera, makeProblem(DetectorError::NotCalibrated, "Camera " + name + ": " + result.problem));
     }
 }
 
@@ -195,16 +200,27 @@ void DartDetector::onBoardEvent(const BoardEvent &event)
         return;
     case BoardEventType::Disturbed:
         mLogger.warning("The view of the board changed (light, camera or somebody in front of it): " + event.problem);
+        saveDiagnostics(event, mDiagnosticsFolder, mLogger);
         mCalibration.verify();
         return;
     case BoardEventType::TooDark:
         mLogger.warning("Too dark to detect darts " + event.problem);
-        setTooDark(true);
-        emitError(DetectorError::TooDark, kTooDarkText);
+        setDetectionProblem(DetectorError::TooDark, true);
         return;
     case BoardEventType::BrightAgain:
         mLogger.info("Bright enough again");
-        setTooDark(false);
+        setDetectionProblem(DetectorError::TooDark, false);
+        return;
+    case BoardEventType::Restless:
+        mLogger.warning("The picture doesn't come to rest, so no darts are detected: " + event.problem);
+        setDetectionProblem(DetectorError::Restless, true);
+        return;
+    case BoardEventType::CalmAgain:
+        mLogger.info("The picture is at rest again");
+        setDetectionProblem(DetectorError::Restless, false);
+        return;
+    case BoardEventType::Ready:
+        mLogger.info("Ready for darts; the board as it is now counts as empty");
         return;
     case BoardEventType::DartRemoved:
         text << "A dart was removed, " << event.dartCount << " left,";
@@ -228,34 +244,55 @@ void DartDetector::onBoardEvent(const BoardEvent &event)
     }
 }
 
-std::vector<common::DeviceMessage> DartDetector::getOpenProblems() const
+std::optional<common::DeviceMessage> DartDetector::getProblem() const
 {
     const std::lock_guard lock(mProblemMutex);
-    std::vector<common::DeviceMessage> problems;
-    for (const auto &problem : mOpenProblems) {
-        const bool known = problem && std::any_of(problems.begin(), problems.end(), [&](const auto &other) {
-            return other.getErrorMessage() == problem->getErrorMessage();
-        });
-        if (problem && !known) {
-            problems.push_back(*problem);
+    const auto isDark = [](const auto &problem) {
+        return problem && problem->getErrorCode() == static_cast<int>(DetectorError::TooDark);
+    };
+    // Light comes first, the rest may only be a consequence.
+    if (mTooDark || std::any_of(mCameraProblems.begin(), mCameraProblems.end(), isDark)) {
+        return makeProblem(DetectorError::TooDark, "Too dark to see the board");
+    }
+    for (const auto &problem : mCameraProblems) {
+        if (problem) {
+            return problem;
         }
     }
-    if (mTooDark && problems.empty()) {
-        problems.push_back(common::DeviceMessage::error(static_cast<int>(DetectorError::TooDark), kTooDarkText));
+    if (mRestless) {
+        return makeProblem(DetectorError::Restless, "The picture doesn't come to rest (movement or flickering light)");
     }
-    return problems;
+    return std::nullopt;
 }
 
-void DartDetector::setTooDark(bool tooDark)
+void DartDetector::setCameraProblem(std::size_t camera, std::optional<common::DeviceMessage> problem)
 {
-    const std::lock_guard lock(mProblemMutex);
-    mTooDark = tooDark;
+    {
+        const std::lock_guard lock(mProblemMutex);
+        mCameraProblems[camera] = std::move(problem);
+    }
+    reportProblem();
 }
 
-void DartDetector::setOpenProblem(std::size_t camera, std::optional<common::DeviceMessage> problem)
+void DartDetector::setDetectionProblem(DetectorError type, bool present)
 {
-    const std::lock_guard lock(mProblemMutex);
-    mOpenProblems[camera] = std::move(problem);
+    {
+        const std::lock_guard lock(mProblemMutex);
+        (type == DetectorError::TooDark ? mTooDark : mRestless) = present;
+    }
+    reportProblem();
+}
+
+void DartDetector::reportProblem()
+{
+    const std::lock_guard lock(mReportMutex);
+    const auto problem = getProblem();
+    const auto textOf = [](const auto &message) { return message ? message->getErrorMessage() : std::string(); };
+    if (textOf(problem) == textOf(mReportedProblem)) {
+        return;
+    }
+    mReportedProblem = problem;
+    emitMessage(problem.value_or(common::DeviceMessage::ready()));
 }
 
 void DartDetector::emitError(DetectorError error, const std::string &text)

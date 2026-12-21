@@ -247,7 +247,7 @@ int main(int argc, char *argv[])
     DartDetector detector(std::move(cameras), logger);
     if (!checking && !parser.isSet(noBluetoothOption)) {
         link = std::make_unique<AppLink>(std::make_unique<BlePeripheral>(boardName), makeCapabilities(), logger);
-        link->setProblemSource([&detector] { return detector.getOpenProblems(); });
+        link->setProblemSource([&detector] { return detector.getProblem(); });
     }
     detector.setMessageHandler([&link, &logger, &protocol](const common::DeviceMessage &message) {
         if (link) {

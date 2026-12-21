@@ -88,11 +88,11 @@ void processEvents(int milliseconds = 0)
 void testGreeting()
 {
     Link link;
-    link.link.setProblemSource(
-        [] { return std::vector<common::DeviceMessage> { common::DeviceMessage::error(2, "Camera cam1 is gone") }; });
+    link.link.setProblemSource([] { return common::DeviceMessage::problem(2, "Camera cam1 is gone"); });
     link.link.start();
     link.peripheral->connectApp();
-    const std::vector<std::string> greeting { "CAPABILITIES TEST 1.0 1 Model 100 SINGLE", "ERROR 2 Camera cam1 is gone" };
+    const std::vector<std::string> greeting { "CAPABILITIES TEST 1.0 1 Model 100 SINGLE",
+                                               "PROBLEM 2 Camera cam1 is gone" };
     expect(link.peripheral->takeLines() == greeting, "introduces the board once and tells what is wrong");
     link.peripheral->disconnectApp();
     link.peripheral->connectApp();
@@ -137,8 +137,7 @@ void testReminder()
     Link link(60000, 20);
     bool dark = true;
     link.link.setProblemSource([&dark] {
-        return dark ? std::vector<common::DeviceMessage> { common::DeviceMessage::error(6, "Too dark") }
-                    : std::vector<common::DeviceMessage> {};
+        return dark ? std::optional(common::DeviceMessage::problem(6, "Too dark")) : std::nullopt;
     });
     link.link.start();
     link.peripheral->connectApp();

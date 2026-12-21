@@ -141,6 +141,15 @@ void testMessagesAreDispatched()
         expect(f.hits[1].sector == 25 && f.hits[1].ring == core::Ring::InnerBull, "second hit is the bull");
     }
     expect(f.takeouts == 1, "takeout arrives");
+
+    QString problem;
+    QObject::connect(&f.manager, &DeviceManager::deviceProblemReceived,
+                     [&problem](int code, const QString &message) { problem = QString::number(code) + message; });
+    QObject::connect(&f.manager, &DeviceManager::deviceReady, [&problem] { problem = "ready"; });
+    f.board->simulateProblem(6, "Too dark to see the board");
+    expect(problem == "6Too dark to see the board", "a lasting problem arrives");
+    f.board->simulateReady();
+    expect(problem == "ready", "and its end");
     expect(f.errorCodes.size() == 1 && f.errorCodes[0] == 7, "device error arrives with its code");
 }
 

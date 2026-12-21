@@ -3,7 +3,7 @@
 
 #include <functional>
 #include <memory>
-#include <vector>
+#include <optional>
 
 #include <QElapsedTimer>
 #include <QObject>
@@ -26,16 +26,16 @@ class AppLink : public QObject
     Q_OBJECT
 
 public:
-    using MessageSource = std::function<std::vector<common::DeviceMessage>()>;
+    using ProblemSource = std::function<std::optional<common::DeviceMessage>()>;
 
     // The logger must outlive the link.
     AppLink(std::unique_ptr<LinePeripheral> peripheral, const common::DeviceCapabilities &capabilities, Logger &logger,
             int heartbeatIntervalMs = 5000, int reminderIntervalMs = 15000);
 
     // Set before start(). What keeps the detection from working at the
-    // moment, e.g. a missing camera. The app is told when it connects and
-    // reminded until it is solved, since it shows messages only briefly.
-    void setProblemSource(MessageSource source);
+    // moment, e.g. a missing camera. The app is told when it connects, and
+    // reminded in case a message got lost.
+    void setProblemSource(ProblemSource source);
 
     void start();
 
@@ -45,7 +45,7 @@ public:
 private:
     void send(const common::DeviceMessage &message, LogLevel level);
     void greet();
-    void sendProblems();
+    void sendProblem();
     void onLineReceived(const QString &line);
     void onError(const QString &message);
 
@@ -53,7 +53,7 @@ private:
     common::DeviceCapabilities mCapabilities;
     Logger &mLogger;
     common::DartomatProtocol mProtocol;
-    MessageSource mProblemSource;
+    ProblemSource mProblemSource;
     QTimer mHeartbeatTimer;
     QTimer mReminderTimer;
     QElapsedTimer mSinceGreeting;

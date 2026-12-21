@@ -17,7 +17,9 @@
 
 namespace dartomat::detection {
 
-// Codes of the ERROR messages sent to the app.
+// Codes of the ERROR and PROBLEM messages sent to the app. What keeps the
+// detection from working (2, 3, 6, 8) is a PROBLEM; READY follows once there
+// is none any more.
 enum class DetectorError
 {
     CameraMissing = 1, // not there at the start
@@ -25,8 +27,9 @@ enum class DetectorError
     NotCalibrated = 3, // can't make out the board; it keeps trying
     DartNotRecognized = 4, // something new is in the board, but its field is unknown
     DartFellOut = 5, // a dart that was reported before
-    TooDark = 6, // no darts can be detected
-    DartUncertain = 7 // the dart just reported may be in the neighbouring field
+    TooDark = 6,
+    DartUncertain = 7, // the dart just reported may be in the neighbouring field
+    Restless = 8 // something in the pictures moves or flickers all the time
 };
 
 // The detection as its hosts see it: give it cameras (live or a recording),
@@ -66,9 +69,9 @@ public:
     std::optional<CameraCalibration> getCalibration(std::size_t camera) const;
     bool isCalibrated() const; // all cameras
 
-    // The ERROR messages about what still keeps the detection from working,
-    // for an app that connects later. Can be called from any thread.
-    std::vector<common::DeviceMessage> getOpenProblems() const;
+    // The most important PROBLEM at the moment, for an app that connects
+    // later. Can be called from any thread, but not by the message handler.
+    std::optional<common::DeviceMessage> getProblem() const;
 
 private:
     void onCameraStatusChanged(std::size_t camera, bool working);
@@ -76,17 +79,22 @@ private:
     void onBoardEvent(const BoardEvent &event);
     void emitMessage(const common::DeviceMessage &message);
     void emitError(DetectorError error, const std::string &text);
-    void setTooDark(bool tooDark);
-    void setOpenProblem(std::size_t camera, std::optional<common::DeviceMessage> problem);
+    void setCameraProblem(std::size_t camera, std::optional<common::DeviceMessage> problem);
+    void setDetectionProblem(DetectorError type, bool present);
+    void reportProblem(); // if it changed
 
     Logger &mLogger;
     MessageHandler mMessageHandler;
     std::filesystem::path mDiagnosticsFolder;
     bool mRunning;
     std::vector<int> mFailedCalibrations; // per camera, in a row; only used by the calibration's thread
+    std::vector<int> mLastDarkFailures; // the last of those because of darkness; likewise
     mutable std::mutex mProblemMutex;
-    std::vector<std::optional<common::DeviceMessage>> mOpenProblems; // per camera, guarded by mProblemMutex
-    bool mTooDark; // for the detection; guarded by mProblemMutex
+    std::vector<std::optional<common::DeviceMessage>> mCameraProblems; // guarded by mProblemMutex, like the next two
+    bool mTooDark;
+    bool mRestless;
+    std::mutex mReportMutex; // keeps the messages in order
+    std::optional<common::DeviceMessage> mReportedProblem; // guarded by mReportMutex
     // Last, because their threads use the members above.
     CameraGroup mCameras;
     AutoCalibration mCalibration;

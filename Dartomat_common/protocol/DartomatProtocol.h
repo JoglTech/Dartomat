@@ -18,6 +18,11 @@ namespace dartomat::common {
 //   HEARTBEAT                                             either direction
 //   ERROR <code> <message text>                           device -> app
 //   TAKEOUT                                               device -> app
+//   PROBLEM <code> <message text>                         device -> app
+//   READY                                                 device -> app
+//
+// ERROR is about a single event. PROBLEM lasts, e.g. no light, until the
+// next PROBLEM replaces it or READY ends it.
 //
 // TAKEOUT means the darts were pulled out of the board; the app takes it
 // as "turn over" (GameController::handleBoardTakeout()).

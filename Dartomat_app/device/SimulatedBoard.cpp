@@ -133,6 +133,16 @@ void SimulatedBoard::simulateError(int code, const std::string &message)
     sendLine(mProtocol.encode(common::DeviceMessage::error(code, message)));
 }
 
+void SimulatedBoard::simulateProblem(int code, const std::string &message)
+{
+    sendLine(mProtocol.encode(common::DeviceMessage::problem(code, message)));
+}
+
+void SimulatedBoard::simulateReady()
+{
+    sendLine(mProtocol.encode(common::DeviceMessage::ready()));
+}
+
 void SimulatedBoard::simulateConnectionLoss(int unreachableMs)
 {
     if (!mConnected) {

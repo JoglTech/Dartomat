@@ -209,6 +209,14 @@ void DeviceManager::handleLine(const std::string &line)
     case common::DeviceMessageType::Takeout:
         emit takeoutReceived();
         break;
+
+    case common::DeviceMessageType::Problem:
+        emit deviceProblemReceived(message->getErrorCode(), QString::fromStdString(message->getErrorMessage()));
+        break;
+
+    case common::DeviceMessageType::Ready:
+        emit deviceReady();
+        break;
     }
 }
 

@@ -45,6 +45,19 @@ DeviceMessage DeviceMessage::takeout()
     return DeviceMessage(DeviceMessageType::Takeout);
 }
 
+DeviceMessage DeviceMessage::problem(int code, std::string message)
+{
+    DeviceMessage deviceMessage(DeviceMessageType::Problem);
+    deviceMessage.mErrorCode = code;
+    deviceMessage.mErrorMessage = std::move(message);
+    return deviceMessage;
+}
+
+DeviceMessage DeviceMessage::ready()
+{
+    return DeviceMessage(DeviceMessageType::Ready);
+}
+
 DeviceMessageType DeviceMessage::getType() const
 {
     return mType;

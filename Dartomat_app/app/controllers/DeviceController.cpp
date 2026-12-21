@@ -26,6 +26,9 @@ DeviceController::DeviceController(SettingsController *settings, QObject *parent
     connect(&mDeviceManager, &device::DeviceManager::hitReceived, this, &DeviceController::onHitReceived);
     connect(&mDeviceManager, &device::DeviceManager::capabilitiesReceived, this, &DeviceController::onCapabilitiesReceived);
     connect(&mDeviceManager, &device::DeviceManager::deviceErrorReceived, this, &DeviceController::onDeviceErrorReceived);
+    connect(&mDeviceManager, &device::DeviceManager::deviceProblemReceived, this,
+            [this](int, const QString &message) { setBoardProblem(message); });
+    connect(&mDeviceManager, &device::DeviceManager::deviceReady, this, [this] { setBoardProblem({}); });
 
     if (mSettings) {
         mSimulator->setEnabled(mSettings->getBoardSimulatorEnabled());
@@ -107,6 +110,11 @@ QString DeviceController::getFirmwareVersion() const
 int DeviceController::getBatteryPercent() const
 {
     return mBatteryPercent;
+}
+
+QString DeviceController::getBoardProblem() const
+{
+    return mBoardProblem;
 }
 
 QString DeviceController::getLastError() const
@@ -229,6 +237,8 @@ void DeviceController::onScanFinished()
 
 void DeviceController::onConnectionStateChanged(device::DeviceConnectionState state)
 {
+    // The board tells again right after connecting if there still is one.
+    setBoardProblem({});
     if (state == device::DeviceConnectionState::Connected) {
         mDeviceName = mDeviceManager.getCurrentDevice().name();
         if (mSettings) {
@@ -274,6 +284,15 @@ void DeviceController::setScanning(bool scanning)
     }
     mScanning = scanning;
     emit scanningChanged();
+}
+
+void DeviceController::setBoardProblem(const QString &problem)
+{
+    if (mBoardProblem == problem) {
+        return;
+    }
+    mBoardProblem = problem;
+    emit boardProblemChanged();
 }
 
 void DeviceController::setLastError(const QString &error)

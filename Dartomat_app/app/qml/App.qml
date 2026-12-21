@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import Dartomat
 
 // Navigation between all pages. Pages only emit intent signals; which page
@@ -7,10 +8,20 @@ import Dartomat
 Item {
     id: root
 
-    StackView {
-        id: stack
+    ColumnLayout {
         anchors.fill: parent
-        initialItem: homePage
+        spacing: 0
+
+        // Stays on every page for as long as the board can't detect darts.
+        BoardProblemBanner {
+            Layout.fillWidth: true
+        }
+        StackView {
+            id: stack
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            initialItem: homePage
+        }
     }
 
     Component {

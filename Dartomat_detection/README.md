@@ -57,7 +57,7 @@ Every camera shows the axis of the new dart, and together they give the
 point where it entered the board. A hand, a dart bouncing off, somebody
 walking by or a change of the light doesn't count.
 
-The log shows the position of every dart, its distance to the nearest wire
+The log says "Ready for darts" when it starts, and shows the position of every dart, its distance to the nearest wire
 and how long it took.
 
 When something changes that isn't recognized as a dart, or the cameras
@@ -76,8 +76,9 @@ Then search for boards in the app on another device and connect to
 connection breaks, the app reconnects by itself. Darts that are thrown while
 no app is connected are only logged. `--no-bluetooth` leaves out Bluetooth.
 
-Besides hits and takeouts the app shows these messages in a game. 2, 3 and 6
-are repeated every 15 seconds until the problem is solved:
+Besides hits and takeouts the app shows these messages. 2, 3, 6 and 8 keep the
+detection from working and stay at the top of the app until that is solved,
+the others appear briefly in a game:
 
 | Code | Meaning |
 |---|---|
@@ -87,6 +88,7 @@ are repeated every 15 seconds until the problem is solved:
 | 5 | A dart fell out after it was counted, please correct the score |
 | 6 | Too dark to see the board; it starts by itself once there is light |
 | 7 | The dart just counted is so close to a wire that the cameras disagree |
+| 8 | The picture doesn't come to rest for 15 seconds: something keeps moving, or the light flickers a lot |
 
 To try only the connection, without cameras, use
 `./build/Dartomat_detection/tools/ble_check/dartomat-ble-check` and type

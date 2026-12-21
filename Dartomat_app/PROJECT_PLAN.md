@@ -90,9 +90,12 @@ depends on all three.
   HEARTBEAT                                                   either direction
   ERROR <code> <message text>                                 device -> app
   TAKEOUT                                                     device -> app
+  PROBLEM <code> <message text>                               device -> app
+  READY                                                       device -> app
   ```
   `RING` is one of `MISS`/`SINGLE`/`DOUBLE`/`TREBLE`/`OUTER_BULL`/`INNER_BULL` (the wire-format token for `core::Ring`).
 - **Message types**: `Hit`, `Capabilities`, `Heartbeat`, `Error`, `Takeout` (added 2026-11-12: darts pulled out of the board = turn over, see the explicit turn hand-over in Phase 1). No separate "connection" message — the first `CAPABILITIES` message received after connecting doubles as the handshake, keeping this to one fewer type.
+- **Lasting problems** (added 2026-12-21): `ERROR` is about a single event and shown briefly. `PROBLEM` (e.g. too dark) lasts until `READY` and is shown as a banner on every page.
 - **Direction**: receive-only in practice for this phase — nothing sends app → device commands yet. `DartomatProtocol::encode()` is still fully implemented (not a stub) so the format round-trips and is properly testable, and so `DeviceManager` (Phase 4) has a real hook once an actual command is needed.
 - **DeviceCapabilities fields**: device id, firmware version, protocol version, board model, battery percent, and which `Ring` types the device can actually distinguish.
 - **Parse failure vs. device error**: `DartomatProtocol::decode()` returns `std::optional<DeviceMessage>` — `std::nullopt` for a line that can't be parsed at all (garbled/corrupted/unknown), matching `Score`'s optional-result pattern from Phase 2. A well-formed `ERROR` line from the device is a *successful* decode into a `DeviceMessage` of type `Error`.

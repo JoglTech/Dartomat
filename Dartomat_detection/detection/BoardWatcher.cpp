@@ -19,6 +19,10 @@ constexpr std::size_t kComparedPictures = 4; // compare with the one before the 
 constexpr int kMovedBrightness = 12;
 constexpr int kMovedPixels = 25;
 
+// Lamps flicker: up to this ratio a different brightness is no movement.
+constexpr double kMaxFlicker = 1.3;
+constexpr auto kRestlessTime = milliseconds(15000);
+
 constexpr auto kRestTime = milliseconds(250);
 constexpr std::size_t kAveragedFrames = 5;
 
@@ -31,6 +35,43 @@ constexpr auto kRoutineInterval = milliseconds(5000);
 constexpr auto kPendingTime = milliseconds(5000);
 
 constexpr double kRemovalShare = 0.8; // see findRemovedShare()
+
+// The first picture in the light of the second one, as far as it may be
+// flickering. A camera reads the picture row by row, so the light can differ
+// between them: it is measured per band. A dart or a hand's edge covers only
+// a part of a band and stays visible.
+cv::Mat1b withoutFlicker(const cv::Mat1b &picture, const cv::Mat1b &target, const cv::Mat1b &region)
+{
+    constexpr int kBandHeight = 10;
+    constexpr std::size_t kMinPixels = 30;
+    constexpr int kMinBrightness = 20;
+    constexpr int kWashedOut = 250;
+    cv::Mat1b result = picture.clone();
+    std::vector<float> ratios;
+    for (int top = 0; top < picture.rows; top += kBandHeight) {
+        const int bottom = std::min(top + kBandHeight, picture.rows);
+        ratios.clear();
+        for (int y = top; y < bottom; ++y) {
+            for (int x = 0; x < picture.cols; ++x) {
+                const int before = picture(y, x);
+                const int after = target(y, x);
+                if (region(y, x) != 0 && before >= kMinBrightness && before < kWashedOut && after < kWashedOut) {
+                    ratios.push_back(static_cast<float>(after) / static_cast<float>(before));
+                }
+            }
+        }
+        if (ratios.size() < kMinPixels) {
+            continue;
+        }
+        const auto middle = ratios.begin() + static_cast<std::ptrdiff_t>(ratios.size() / 2);
+        std::nth_element(ratios.begin(), middle, ratios.end());
+        if (*middle < kMaxFlicker && *middle > 1 / kMaxFlicker) {
+            cv::Mat band = result.rowRange(top, bottom);
+            band.convertTo(band, -1, *middle);
+        }
+    }
+    return result;
+}
 
 bool isUnchanged(int pixels)
 {
@@ -77,6 +118,7 @@ common::DeviceMessage toHitMessage(const FoundDart &dart)
 BoardWatcher::BoardWatcher(std::size_t cameraCount)
     : mCameras(cameraCount)
     , mDarknessReported(false)
+    , mRestlessnessReported(false)
 {
     reset();
 }
@@ -98,6 +140,9 @@ void BoardWatcher::setModel(std::size_t index, const std::optional<CameraModel> 
     }
     if (std::none_of(mCameras.begin(), mCameras.end(), [](const Camera &other) { return other.model.has_value(); })) {
         endDarkness();
+        if (std::exchange(mRestlessnessReported, false)) {
+            emitEvent({ BoardEventType::CalmAgain, {}, {}, 0, {}, {} });
+        }
         reset();
         return;
     }
@@ -127,6 +172,8 @@ void BoardWatcher::reset()
     mUnclearSince.reset();
     mDarkSince.reset();
     mDarknessReported = false;
+    mLastRest.reset();
+    mRestlessnessReported = false;
 }
 
 void BoardWatcher::addFrame(std::size_t index, const Frame &frame)
@@ -144,9 +191,10 @@ void BoardWatcher::addFrame(std::size_t index, const Frame &frame)
         camera.lastMovement = frame.timestamp;
     } else {
         cv::Mat1b difference;
-        cv::absdiff(picture, camera.smallPictures.front(), difference);
+        cv::absdiff(picture, withoutFlicker(camera.smallPictures.front(), picture, camera.smallDartSpace), difference);
         const int moved = cv::countNonZero((difference > kMovedBrightness) & camera.smallDartSpace);
         if (moved > kMovedPixels) {
+            camera.movedPixels = moved;
             camera.lastMovement = frame.timestamp;
             camera.restingFrames.clear();
             mMoved = true;
@@ -163,11 +211,42 @@ void BoardWatcher::addFrame(std::size_t index, const Frame &frame)
         camera.restingFrames.pop_front();
     }
 
+    watchRestlessness(frame.timestamp);
     if ((mMoved || frame.timestamp >= mNextRoutineCheck) && frame.timestamp >= mNextEvaluation && isAtRest()) {
         evaluate(frame.timestamp);
     }
     if (mPending != Pending::Nothing && !mMoved && frame.timestamp - getLastMovement() >= kPendingTime) {
         resolvePending(false);
+    }
+}
+
+void BoardWatcher::watchRestlessness(microseconds now)
+{
+    if (isAtRest()) {
+        mLastRest = now;
+        if (std::exchange(mRestlessnessReported, false)) {
+            emitEvent({ BoardEventType::CalmAgain, {}, {}, 0, {}, {} });
+        }
+        return;
+    }
+    if (!mLastRest) {
+        mLastRest = now;
+    }
+    if (mRestlessnessReported || now - *mLastRest < kRestlessTime) {
+        return;
+    }
+    // With fewer than two cameras there is another problem.
+    std::string cameras;
+    int active = 0;
+    for (std::size_t i = 0; i < mCameras.size(); ++i) {
+        active += mCameras[i].model ? 1 : 0;
+        if (mCameras[i].model && now - mCameras[i].lastMovement < kRestTime) {
+            cameras += " " + std::to_string(i + 1) + " (" + std::to_string(mCameras[i].movedPixels) + " pixels)";
+        }
+    }
+    if (active >= 2) {
+        mRestlessnessReported = true;
+        emitEvent({ BoardEventType::Restless, {}, {}, 0, "in camera" + cameras, {} });
     }
 }
 
@@ -216,6 +295,7 @@ void BoardWatcher::evaluate(microseconds now)
     if (countKnown(mCurrent.before) < 2) { // at the start, or nearly all cameras were moved
         accept(mCurrent, pictures);
         settle(now);
+        emitEvent({ BoardEventType::Ready, {}, {}, mCurrent.dartCount, {}, {} });
         return;
     }
 

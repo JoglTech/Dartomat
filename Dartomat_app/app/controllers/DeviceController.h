@@ -50,6 +50,10 @@ class DeviceController : public QObject
 
     Q_PROPERTY(QString lastError READ getLastError NOTIFY lastErrorChanged)
 
+    // What keeps the connected board from detecting darts at the moment, e.g.
+    // no light; empty if nothing does.
+    Q_PROPERTY(QString boardProblem READ getBoardProblem NOTIFY boardProblemChanged)
+
     // Connected to the simulated board (SettingsController.boardSimulatorEnabled):
     // the game page then routes manual input through simulate*() instead.
     Q_PROPERTY(bool simulatorConnected READ isSimulatorConnected NOTIFY connectionStateChanged)
@@ -78,6 +82,7 @@ public:
     QString getFirmwareVersion() const;
     int getBatteryPercent() const;
     QString getLastError() const;
+    QString getBoardProblem() const;
     bool isSimulatorConnected() const;
 
     // Call once after construction (main.cpp does): starts a scan if
@@ -102,6 +107,7 @@ signals:
     void devicesChanged();
     void deviceInfoChanged();
     void lastErrorChanged();
+    void boardProblemChanged();
 
     // Raw, not-yet-validated hit from the board. `ring` is a
     // core::Ring value (GameController::Ring in QML).
@@ -124,6 +130,7 @@ private slots:
 private:
     void setScanning(bool scanning);
     void setLastError(const QString &error);
+    void setBoardProblem(const QString &problem);
     void connectTo(const QBluetoothDeviceInfo &device);
 
     device::SimulatedBoard *mSimulator; // owned by mDeviceManager
@@ -139,6 +146,7 @@ private:
     QString mFirmwareVersion;
     int mBatteryPercent;
     QString mLastError;
+    QString mBoardProblem;
 
     static DeviceController *sInstance;
 };

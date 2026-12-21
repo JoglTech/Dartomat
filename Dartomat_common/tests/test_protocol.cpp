@@ -121,6 +121,19 @@ void testEncodeDecodeRoundTripCapabilities()
     expect(decoded->getCapabilities().supportedRings.size() == 3, "round-tripped supported rings count matches");
 }
 
+void testProblem()
+{
+    DartomatProtocol protocol;
+    expect(protocol.encode(DeviceMessage::problem(6, "Too dark")) == "PROBLEM 6 Too dark", "Problem encodes");
+    const auto problem = protocol.decode("PROBLEM 6 Too dark");
+    expect(problem && problem->getType() == DeviceMessageType::Problem && problem->getErrorCode() == 6
+               && problem->getErrorMessage() == "Too dark",
+           "Problem decodes");
+    expect(!protocol.decode("PROBLEM"), "a problem needs a code");
+    const auto ready = protocol.decode(protocol.encode(DeviceMessage::ready()));
+    expect(ready && ready->getType() == DeviceMessageType::Ready, "Ready round-trips");
+}
+
 void testTakeout()
 {
     DartomatProtocol protocol;
@@ -187,6 +200,7 @@ int main()
     testEncodeDecodeRoundTripCapabilities();
     testEncodeDecodeRoundTripHeartbeat();
     testTakeout();
+    testProblem();
     testEncodeDecodeRoundTripError();
     testShorthand();
 
