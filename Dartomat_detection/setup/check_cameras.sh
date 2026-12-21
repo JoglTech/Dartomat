@@ -14,12 +14,14 @@ v4l2-ctl --list-devices
 echo
 
 for dev in /dev/video*; do
+    # Only USB cameras; the Pi's own image/video hardware shows up here too.
+    v4l2-ctl -d "$dev" --info 2>/dev/null | grep -Eq "Bus info +: usb-" || continue
     # Webcams expose extra metadata nodes without capture formats; skip them.
     formats="$(v4l2-ctl -d "$dev" --list-formats-ext 2>/dev/null || true)"
     grep -q "Size:" <<<"$formats" || continue
 
     echo "==================== $dev ===================="
-    v4l2-ctl -d "$dev" --info 2>/dev/null | grep -E "Card type|Bus info" || true
+    v4l2-ctl -d "$dev" --info 2>/dev/null | grep -E "Card type|Bus info" | sort -u || true
     if [[ -e /dev/v4l/by-id ]]; then
         echo "Stable path(s):"
         find /dev/v4l/by-id /dev/v4l/by-path -lname "*$(basename "$dev")" 2>/dev/null | sed 's/^/  /'

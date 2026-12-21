@@ -81,6 +81,7 @@ Pi build: `cmake -S . -B build -DDARTOMAT_BUILD_APP=OFF -DDARTOMAT_BUILD_DETECTI
 Tools for this phase (in this folder):
 - `setup/install_pi.sh` — installs build tools, Qt 6 (Core + Bluetooth), OpenCV, v4l-utils, BlueZ on the Pi
 - `setup/check_cameras.sh` — lists formats, frame rates and manual controls of every connected webcam
+- `setup/test_capture.sh` — streams all USB webcams at the same time, reports the frame rate of each and saves one picture per camera
 - `tools/ble_check/` → `dartomat-ble-check` — advertises like a Dartomat board; protocol lines typed on the console (`t20`, `takeout`, …) arrive in the app
 
 **Webcam requirements** (darts are evaluated at rest, so high frame rates or global shutter aren't needed):
@@ -91,12 +92,13 @@ Tools for this phase (in this folder):
 - Small housing that mounts rigidly (screw thread or flat back); identical model for all cameras
 - Buy one first and check it with `check_cameras.sh` before buying the rest
 
-- [ ] Choose the webcams per the requirements above; check one sample with `check_cameras.sh`
+- [x] Choose the webcams per the requirements above; check with `check_cameras.sh` — 3× HBVCAM USB Camera, checked 2026-12-21: MJPEG 1280×720 at 30 fps, manual exposure and white balance, no focus control (fixed or lens ring)
+- [ ] All three cameras at once at 1280×720/30 fps with manual exposure; pictures sharp and showing the board: `setup/test_capture.sh`
 - [ ] Mounting: camera positions/angles around the board (approx. 120° apart for 3 cameras), close to the board surface, rigidly fixed
 - [ ] Lighting: ring light around the board
-- [ ] Set up the Raspberry Pi 5: Raspberry Pi OS 64-bit (trixie), `setup/install_pi.sh`
+- [x] Set up the Raspberry Pi 5: Raspberry Pi OS 64-bit (trixie), `setup/install_pi.sh`
 - [x] BLE check tool `dartomat-ble-check` (builds on macOS; Linux peripheral via BlueZ D-Bus, BlueZ ≥ 5.56)
-- [ ] Run `dartomat-ble-check` on the Pi: the app finds "Dartomat Board", connects, shows the board model, and `t20`/`takeout` arrive in a game
+- [x] Run `dartomat-ble-check` on the Pi: the app (macOS) finds "Dartomat Board", connects, and typed hits arrive in a game — confirmed 2026-12-21
 - [x] Settle the open decisions D1–D8
 
 ## Phase 1 — Project Skeleton
@@ -114,7 +116,7 @@ Tools for this phase (in this folder):
 - [ ] Camera interface (capture frames, set resolution/frame rate/exposure) with an OpenCV/UVC implementation
 - [ ] Several cameras in parallel (one thread per camera), with a timestamp per frame
 - [ ] Fix camera settings (manual exposure/white balance/focus) so the image stays stable
-- [ ] Identify cameras stably across reboots/replugging (not just by index)
+- [ ] Identify cameras stably across reboots/replugging (not just by index). The three cameras are identical and `/dev/v4l/by-id` lists only one of them, so use `/dev/v4l/by-path` (= the USB port; each camera must stay on its port)
 - [ ] **Recording & replay**: save frames of all cameras to disk and play them back as a "virtual camera". This is the basis for offline development on any computer and for reproducible tests.
 
 ## Phase 3 — Calibration
