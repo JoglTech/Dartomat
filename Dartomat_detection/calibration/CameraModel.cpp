@@ -66,6 +66,28 @@ common::BoardPosition CameraModel::toBoard(const cv::Point2d &pixel) const
     return { ray.origin[0] + distance * ray.direction[0], ray.origin[1] + distance * ray.direction[1] };
 }
 
+common::BoardPosition CameraModel::toStandardBoard(const common::BoardPosition &position) const
+{
+    const double radius = std::hypot(position.x, position.y);
+    if (radius <= 0) {
+        return position;
+    }
+    // Stretched in between the wires, shifted beyond the outermost one.
+    double standard = radius - wireRadii.back() + kNominalWireRadii.back();
+    double lowerWire = 0;
+    double lowerStandard = 0;
+    for (std::size_t i = 0; i < wireRadii.size(); ++i) {
+        if (radius < wireRadii[i]) {
+            standard = lowerStandard
+                + (radius - lowerWire) * (kNominalWireRadii[i] - lowerStandard) / (wireRadii[i] - lowerWire);
+            break;
+        }
+        lowerWire = wireRadii[i];
+        lowerStandard = kNominalWireRadii[i];
+    }
+    return { position.x * standard / radius, position.y * standard / radius };
+}
+
 CameraModel CameraModel::withBoardTurned(double angle) const
 {
     const double radians = angle * std::numbers::pi / 180.0;

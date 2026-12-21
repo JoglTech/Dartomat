@@ -143,6 +143,15 @@ void testModel()
     const ViewRay ray = model.getViewRay(model.project(cv::Vec3d(50, 60, 20)));
     expect(cv::norm((cv::Vec3d(50, 60, 20) - ray.origin).cross(ray.direction)) < 1e-6,
            "a line of sight passes through what is seen");
+    CameraModel wires = model;
+    wires.wireRadii = { 7, 17, 98, 108, 161, 171 };
+    const auto standard = [&wires](double radius) {
+        const common::BoardPosition position = wires.toStandardBoard(common::boardPositionAt(radius, 30));
+        return std::hypot(position.x, position.y);
+    };
+    expect(std::abs(standard(171) - 170) < 1e-9 && std::abs(standard(98) - 99) < 1e-9, "the wires are the borders");
+    expect(standard(170.5) < 170 && standard(160.9) < 162 && standard(161.1) > 162, "on the right side of them");
+    expect(std::abs(standard(180) - 179) < 1e-9 && standard(0) == 0, "outside and in the middle");
     const auto before = model.project(common::boardPositionAt(100, 36));
     const auto after = model.withBoardTurned(36).project(common::boardPositionAt(100, 0));
     expect(cv::norm(before - after) < 1e-9, "turning is clockwise");
@@ -166,6 +175,7 @@ void testDrawnBoard()
         const CalibrationResult result = calibrateCamera(drawBoard(cameras[i]));
         expect(result.calibration.has_value(), name + " is recognized: " + result.problem);
         if (result.calibration) {
+            expect(result.calibration->model.wireRadii == kNominalWireRadii, name + " has no wires to measure");
             const double difference = largestDifference(cameras[i], result.calibration->model);
             expect(difference < 0.5, name + " is off by " + std::to_string(difference) + " mm");
         }
@@ -189,6 +199,9 @@ void testRealBoard()
             return;
         }
         expect(result.calibration->errorMillimetres < 0.7, name + " matches the wires");
+        // The coloured rings of this board end a millimetre before the wires.
+        const auto &radii = result.calibration->model.wireRadii;
+        expect(std::abs(radii[2] - 98) < 0.5 && std::abs(radii[5] - 170.8) < 0.5, name + " finds the round wires");
         const CameraModel &model = result.calibration->model;
         const cv::Point2d seen = model.project(common::boardPositionAt(166, 0));
         expect(cv::norm(seen - double20[static_cast<std::size_t>(camera - 1)]) < 6, name + " finds the 20");

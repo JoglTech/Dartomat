@@ -240,6 +240,75 @@ EdgeCount countGoodEdges(const EdgeSearch &search, const FittedModel &model)
 
 namespace {
 
+// The wires shine brighter than the beds on both sides and have no colour.
+// Looked for across each border, away from the straight wires.
+std::array<double, 6> measureWireRadii(const cv::Mat &picture, const CameraModel &model)
+{
+    constexpr double kStep = 0.05; // mm
+    constexpr double kAngleStep = 3; // degrees
+    constexpr double kAwayFromStraightWires = 2.5; // degrees
+    constexpr float kMinContrast = 15; // gray levels above the beds on both sides
+    constexpr double kWireWidth = 1; // mm, a little more than that of real ones
+    constexpr std::size_t kMinPlaces = 10;
+    constexpr double kMaxOffset = 2.5; // mm; farther off it isn't the wire
+
+    cv::Mat3f colors;
+    picture.convertTo(colors, CV_32F);
+    cv::GaussianBlur(colors, colors, cv::Size(3, 3), 0);
+    std::array<cv::Mat1f, 3> channels;
+    cv::split(colors, channels.data());
+    cv::Mat1f wireLike = (channels[0] + channels[1] + channels[2]) / 3;
+    wireLike -= cv::abs(channels[2] - channels[1]);
+
+    std::array<double, 6> radii = kNominalWireRadii;
+    // The inner bull is too small, and where its red meets the green the
+    // colours cancel out and look like a wire. Its wire is taken to be as far
+    // off as the next one.
+    for (std::size_t i = 1; i < radii.size(); ++i) {
+        const double nominal = kNominalWireRadii[i];
+        constexpr double reach = 3; // mm
+        std::vector<double> offsets;
+        for (double angle = 0; angle < 360; angle += kAngleStep) {
+            const double beyond = std::fmod(angle + common::kSectorAngle / 2, common::kSectorAngle);
+            if (std::min(beyond, common::kSectorAngle - beyond) < kAwayFromStraightWires) {
+                continue;
+            }
+            cv::Mat1f mapX(1, static_cast<int>(2 * reach / kStep));
+            cv::Mat1f mapY(mapX.size());
+            for (int n = 0; n < mapX.cols; ++n) {
+                const cv::Point2d pixel = model.project(common::boardPositionAt(nominal - reach + n * kStep, angle));
+                mapX(n) = static_cast<float>(pixel.x);
+                mapY(n) = static_cast<float>(pixel.y);
+            }
+            cv::Mat1f profile;
+            cv::remap(wireLike, profile, mapX, mapY, cv::INTER_CUBIC, cv::BORDER_CONSTANT, cv::Scalar(-1000));
+            cv::Point brightest;
+            double lowest = 0;
+            double peak = 0;
+            cv::minMaxLoc(profile, &lowest, &peak, nullptr, &brightest);
+            // Brighter than both sides, not just the edge of a white bed.
+            const int side = static_cast<int>(kWireWidth / kStep);
+            if (brightest.x >= side && brightest.x < profile.cols - side && lowest > -1000 // entirely in the picture
+                && peak - std::max(profile(brightest.x - side), profile(brightest.x + side)) > kMinContrast) {
+                offsets.push_back(brightest.x * kStep - reach);
+            }
+        }
+        if (offsets.size() >= kMinPlaces) {
+            const double offset = medianOf(offsets);
+            if (std::abs(offset) < kMaxOffset) {
+                radii[i] = nominal + offset;
+            }
+        }
+    }
+    radii[0] += radii[1] - kNominalWireRadii[1];
+    for (std::size_t i = 1; i < radii.size(); ++i) {
+        if (radii[i] <= radii[i - 1]) {
+            return kNominalWireRadii; // something else was taken for a wire
+        }
+    }
+    return radii;
+}
+
 CalibrationResult findCalibration(const cv::Mat &picture)
 {
     if (picture.empty() || picture.type() != CV_8UC3) {
@@ -308,6 +377,7 @@ CalibrationResult findCalibration(const cv::Mat &picture)
         return { std::nullopt, "the numbers around the board can't be read" };
     }
     calibration.model = best.camera.withBoardTurned(reading.steps * common::kSectorAngle);
+    calibration.model.wireRadii = measureWireRadii(picture, calibration.model);
     return { calibration, {} };
 }
 

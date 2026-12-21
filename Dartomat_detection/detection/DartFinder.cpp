@@ -445,12 +445,20 @@ std::optional<FoundDart> findDart(const std::vector<DartView> &views, std::strin
         axis = refined;
     }
 
+    // Each camera has measured the wires on its own.
+    common::BoardPosition standard;
+    for (const AxisLine &line : lines) {
+        const common::BoardPosition seen = views[line.view].model.toStandardBoard(axis->position);
+        standard.x += seen.x / static_cast<double>(lines.size());
+        standard.y += seen.y / static_cast<double>(lines.size());
+    }
+
     FoundDart dart;
-    dart.position = axis->position;
+    dart.position = standard;
     dart.slope = axis->slope;
     dart.cameras = static_cast<int>(lines.size());
     dart.disagreement = axis->disagreement;
-    dart.wireDistance = findWireDistance(axis->position);
+    dart.wireDistance = findWireDistance(standard);
     std::vector<DartView> clearViews;
     for (const AxisLine &line : lines) {
         clearViews.push_back(views[line.view]);

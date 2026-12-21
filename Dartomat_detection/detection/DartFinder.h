@@ -25,7 +25,9 @@ struct DartView
 
 struct FoundDart
 {
-    common::BoardPosition position; // where it went into the board
+    // Where it went into the board, in the measures of a standard board
+    // (see CameraModel::toStandardBoard()).
+    common::BoardPosition position;
     // Its axis: how far it leads sideways per millimetre away from the board.
     cv::Vec2d slope;
     int cameras = 0; // how many of them saw it clearly

@@ -353,6 +353,41 @@ void testReplacedModel()
     expectEvents(scene.show("d17") + scene.show("empty"), "HIT 17 DOUBLE; TAKEOUT; ", "and the next round is normal");
 }
 
+// From the live test on 2026-12-21, 22:54: the third dart went into the
+// double 16 right next to its outer wire. The coloured ring ends about a
+// millimetre before the wire, so it was reported as a miss.
+void testDartAtTheWire()
+{
+    const JpegSet before = load("d16-wire-before");
+    const JpegSet after = load("d16-wire");
+    BoardWatcher watcher(kCameras);
+    std::vector<BoardEvent> events;
+    watcher.setEventHandler([&events](const BoardEvent &event) { events.push_back(event); });
+    for (std::size_t i = 0; i < kCameras; ++i) {
+        const auto calibration = calibrateCamera(decodeFrame({ before[i], {} })).calibration;
+        expect(calibration.has_value(), "the cameras of the live test can be calibrated");
+        watcher.setModel(i, calibration ? std::optional(calibration->model) : std::nullopt);
+    }
+    std::chrono::milliseconds time(0);
+    for (const JpegSet *pictures : { &before, &after }) {
+        for (int passed = 0; passed < 1000; passed += 33) {
+            time += std::chrono::milliseconds(33);
+            for (std::size_t i = 0; i < kCameras; ++i) {
+                watcher.addFrame(i, { (*pictures)[i], time });
+            }
+        }
+    }
+    const common::DartomatProtocol protocol;
+    std::string hits;
+    for (const BoardEvent &event : events) {
+        if (event.type == BoardEventType::Dart) {
+            hits += protocol.encode(toHitMessage(event.dart));
+        }
+    }
+    expect(hits.starts_with("HIT 16 DOUBLE") && hits.find("HIT", 1) == std::string::npos,
+           "a dart just inside the wire counts: " + hits);
+}
+
 void testNoiseIsNoRemoval()
 {
     // One pixel that changed says nothing about a dart that was pulled out.
@@ -489,6 +524,7 @@ int main(int argc, char *argv[])
         testUnrecognizedDart();
         testDisturbedView();
         testNoiseIsNoRemoval();
+        testDartAtTheWire();
         testDiagnostics();
     }
     if (part.empty() || part == "detector") {
