@@ -150,6 +150,7 @@ Tools for this phase (in this folder):
 - [ ] Send `CAPABILITIES` on connect, `HEARTBEAT` periodically, `HIT`/`TAKEOUT`/`ERROR` on events
 - [ ] Respect the notification size (20 bytes by default): split lines into chunks, as the app's simulator already does
 - [ ] Handle disconnects: keep running, accept a new connection
+- Note: Qt's BlueZ backend reports a client only once it reads or writes, not when it enables notifications, and it signals this only via `stateChanged`, never `connected()`. The app therefore sends `HEARTBEAT` right after connecting; the service should answer with `CAPABILITIES`.
 - [ ] End-to-end test against the real Dartomat app on each display platform (Pi ↔ Mac, iPad, iPhone, Windows, Android, Linux)
 
 ## Phase 7 — Accuracy & Performance

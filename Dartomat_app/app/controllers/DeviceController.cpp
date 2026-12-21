@@ -201,8 +201,14 @@ void DeviceController::connectTo(const QBluetoothDeviceInfo &device)
 void DeviceController::onDeviceFound(const QBluetoothDeviceInfo &device)
 {
     const QString id = device::DeviceManager::deviceIdOf(device);
-    for (const auto &known : mDevices) {
+    for (auto &known : mDevices) {
         if (device::DeviceManager::deviceIdOf(known) == id) {
+            // The name often arrives only with a later report (it's in the
+            // BLE scan response, not in the first advertising packet).
+            if (!device.name().isEmpty() && device.name() != known.name()) {
+                known = device;
+                emit devicesChanged();
+            }
             return;
         }
     }

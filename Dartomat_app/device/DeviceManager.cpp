@@ -118,6 +118,10 @@ void DeviceManager::onTransportConnected(DeviceTransport *transport)
     mReconnectTimer->stop();
     // A partial line from before a drop must not be glued to new data.
     mReceiveBuffer.clear();
+    // Greet the board. A Linux/BlueZ board (the detection on the Pi) isn't
+    // told that the app turned notifications on; it only notices the app
+    // once something is written to it.
+    transport->sendData(QByteArray::fromStdString(mProtocol.encode(common::DeviceMessage::heartbeat())) + '\n');
     setConnectionState(DeviceConnectionState::Connected);
 }
 

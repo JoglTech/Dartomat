@@ -47,6 +47,7 @@ QLowEnergyServiceData makeUartService()
 BlePeripheral::BlePeripheral(const QString &advertisedName, QObject *parent)
     : QObject(parent)
     , mAdvertisedName(advertisedName)
+    , mClientConnected(false)
     , mSubscribed(false)
 {
     mSubscribeFallbackTimer.setSingleShot(true);
@@ -85,10 +86,20 @@ void BlePeripheral::setUpController()
     // Order matters: the service must go before the controller that owns it.
     mService.reset();
     mController.reset(QLowEnergyController::createPeripheral());
+    mClientConnected = false;
     mSubscribed = false;
     mReceiveBuffer.clear();
 
     connect(mController.get(), &QLowEnergyController::connected, this, &BlePeripheral::onConnected);
+    // Qt's BlueZ D-Bus backend never emits connected() for a peripheral, it
+    // only changes the state. onConnected() ignores the second report on
+    // backends that do both.
+    connect(mController.get(), &QLowEnergyController::stateChanged, this,
+            [this](QLowEnergyController::ControllerState state) {
+                if (state == QLowEnergyController::ConnectedState) {
+                    onConnected();
+                }
+            });
     connect(mController.get(), &QLowEnergyController::disconnected, this, &BlePeripheral::onDisconnected);
     connect(mController.get(), &QLowEnergyController::errorOccurred, this, [this](QLowEnergyController::Error error) {
         emit errorOccurred(QStringLiteral("Bluetooth controller error %1").arg(static_cast<int>(error)));
@@ -117,6 +128,10 @@ void BlePeripheral::setUpController()
 
 void BlePeripheral::onConnected()
 {
+    if (mClientConnected) {
+        return;
+    }
+    mClientConnected = true;
     emit clientConnected();
     mSubscribeFallbackTimer.start();
 }
@@ -124,6 +139,7 @@ void BlePeripheral::onConnected()
 void BlePeripheral::onDisconnected()
 {
     mSubscribeFallbackTimer.stop();
+    mClientConnected = false;
     mSubscribed = false;
     emit clientDisconnected();
     // A fresh controller is the reliable way to advertise again on all
@@ -157,6 +173,10 @@ void BlePeripheral::onCharacteristicChanged(const QLowEnergyCharacteristic &char
         mReceiveBuffer.remove(0, newlineIndex + 1);
         if (!line.isEmpty()) {
             emit lineReceived(QString::fromUtf8(line));
+            // The app greets with HEARTBEAT after turning notifications on,
+            // so any line from it means it is ready to receive.
+            onConnected();
+            markSubscribed();
         }
         newlineIndex = mReceiveBuffer.indexOf('\n');
     }
@@ -165,7 +185,7 @@ void BlePeripheral::onCharacteristicChanged(const QLowEnergyCharacteristic &char
 void BlePeripheral::markSubscribed()
 {
     mSubscribeFallbackTimer.stop();
-    if (mSubscribed || !mController || mController->state() != QLowEnergyController::ConnectedState) {
+    if (mSubscribed || !mClientConnected) {
         return;
     }
     mSubscribed = true;

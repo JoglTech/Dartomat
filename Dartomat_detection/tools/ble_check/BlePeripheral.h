@@ -61,6 +61,7 @@ private:
     QString mAdvertisedName;
     std::unique_ptr<QLowEnergyController> mController;
     std::unique_ptr<QLowEnergyService> mService;
+    bool mClientConnected;
     bool mSubscribed;
     // Some backends don't report the client's notification subscription;
     // after this delay a connected client counts as subscribed anyway.

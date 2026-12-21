@@ -72,6 +72,34 @@ struct Fixture
     }
 };
 
+// Connects instantly and records what the app sends.
+class RecordingTransport : public device::DeviceTransport
+{
+public:
+    void startScan() override {}
+    void stopScan() override {}
+    void connectToDevice(const QBluetoothDeviceInfo &) override { mConnected = true; emit connected(); }
+    void disconnectFromDevice() override { mConnected = false; emit disconnected(); }
+    bool isConnected() const override { return mConnected; }
+    bool sendData(const QByteArray &data) override { sent += data; return mConnected; }
+
+    QByteArray sent;
+
+private:
+    bool mConnected = false;
+};
+
+void testGreetsBoardOnEveryConnect()
+{
+    auto *transport = new RecordingTransport;
+    DeviceManager manager { { transport } };
+    manager.connectToDevice(QBluetoothDeviceInfo());
+    expect(transport->sent == "HEARTBEAT\n", "app sends a heartbeat right after connecting");
+    manager.disconnectFromDevice();
+    manager.connectToDevice(QBluetoothDeviceInfo());
+    expect(transport->sent == "HEARTBEAT\nHEARTBEAT\n", "app greets again after reconnecting");
+}
+
 void testScanFindsSimulatorOnlyWhenEnabled()
 {
     Fixture f;
@@ -185,6 +213,7 @@ int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
 
+    testGreetsBoardOnEveryConnect();
     testScanFindsSimulatorOnlyWhenEnabled();
     testConnectAndHandshake();
     testMessagesAreDispatched();
