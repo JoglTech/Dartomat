@@ -2,6 +2,7 @@
 #define DARTOMAT_DETECTION_DETECTION_DARTFINDER_H
 
 #include <optional>
+#include <string>
 #include <vector>
 
 #include <opencv2/core/mat.hpp>
@@ -19,6 +20,7 @@ struct DartView
     cv::Mat before;
     cv::Mat after;
     PictureChange change; // between the two
+    std::size_t camera = 0;
 };
 
 struct FoundDart
@@ -38,8 +40,9 @@ struct FoundDart
 // that contains the axis; the planes of two or more cameras intersect in
 // the axis itself, which leads to the point where it meets the board. The
 // tip needn't be visible for that. Returns nothing if the change doesn't
-// look like exactly one dart in at least two cameras.
-std::optional<FoundDart> findDart(const std::vector<DartView> &views);
+// look like exactly one dart in at least two cameras; the problem then says
+// why, for the log.
+std::optional<FoundDart> findDart(const std::vector<DartView> &views, std::string *problem = nullptr);
 
 } // namespace dartomat::detection
 

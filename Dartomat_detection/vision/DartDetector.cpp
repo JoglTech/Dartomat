@@ -1,5 +1,7 @@
 #include "vision/DartDetector.h"
 
+#include "detection/Diagnostics.h"
+
 #include <algorithm>
 #include <chrono>
 #include <iomanip>
@@ -13,6 +15,9 @@ namespace {
 // Somebody may just be standing in front of the board: only complain to the
 // app when it lasts (one attempt per second).
 constexpr int kFailuresUntilError = 5;
+
+// Darts are usually seen within half a millimetre.
+constexpr double kDoubtfulDisagreement = 1.0; // mm
 
 } // namespace
 
@@ -38,6 +43,11 @@ DartDetector::~DartDetector()
 void DartDetector::setMessageHandler(MessageHandler handler)
 {
     mMessageHandler = std::move(handler);
+}
+
+void DartDetector::setDiagnosticsFolder(const std::filesystem::path &folder)
+{
+    mDiagnosticsFolder = folder;
 }
 
 bool DartDetector::start()
@@ -146,7 +156,8 @@ void DartDetector::onBoardEvent(const BoardEvent &event)
         emitMessage(common::DeviceMessage::takeout());
         return;
     case BoardEventType::Unclear:
-        mLogger.warning("Something on the board changed that isn't recognized as a dart");
+        mLogger.warning("Something on the board changed that isn't recognized as a dart: " + event.problem);
+        saveDiagnostics(event, mDiagnosticsFolder, mLogger);
         return;
     case BoardEventType::DartRemoved:
         text << "A dart was removed";
@@ -161,6 +172,9 @@ void DartDetector::onBoardEvent(const BoardEvent &event)
     mLogger.info(text.str());
     if (event.type == BoardEventType::Dart) {
         emitMessage(toHitMessage(event.dart));
+    }
+    if (event.dart.disagreement > kDoubtfulDisagreement) {
+        saveDiagnostics(event, mDiagnosticsFolder, mLogger);
     }
 }
 

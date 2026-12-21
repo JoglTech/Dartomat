@@ -30,6 +30,8 @@ add_library(DartomatDetection STATIC
     detection/DartFinder.h
     detection/DetectionWorker.cpp
     detection/DetectionWorker.h
+    detection/Diagnostics.cpp
+    detection/Diagnostics.h
     detection/PictureChange.cpp
     detection/PictureChange.h
     logging/Logger.cpp

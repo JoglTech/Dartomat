@@ -6,7 +6,7 @@ Dartomat app as a scoring board would: `HIT`, `TAKEOUT`, … over Bluetooth
 LE. The protocol is in `../Dartomat_common/protocol/` (shared with the
 app) and described in the app's `PROJECT_PLAN.md`, Phase 3.
 
-Status: **Phases 0 to 3 done, Phase 4 works on recordings, to be confirmed on the Pi.** All decisions are settled;
+Status: **Phases 0 to 3 done, Phase 4 works live on the Pi (accuracy to be measured with more darts).** All decisions are settled;
 the phases are worked through in order. Check items off as you go.
 
 **Current focus**: the Raspberry Pi is the detection unit; every other
@@ -152,7 +152,10 @@ Requirement (2026-12-21): fully automatic at every start; the user aligns and ma
 - [x] Automatic evaluation of recordings (`dartomat-evaluate`), taken forward from Phase 7
 - [x] Unit tests with recorded pictures: two rounds, two cameras only, a hand, damaged pictures, a dart that falls out, changing light
 - [x] Result 2026-12-21: all 12 darts and 3 takeouts of both recordings right, nothing invented, a dart that bounced off ignored. With good exposure the three cameras agree within 0.1–1.0 mm. With only two cameras 41 of 45 right (one wrong, three not recognized); the weak spot is a dart on the line between them
-- [ ] Confirm live on the Pi, including the time from dart to message
+- [x] Live on the Pi: the user threw darts and noticed no errors, 2026-12-21
+- [x] Time from dart to message on the Pi 5: 0.63–0.70 s after the dart came to rest (20 darts, 2026-12-21), of which 0.25 s is the deliberate wait. About 0.4 s on the Mac
+- [x] Keep the pictures of what wasn't recognized (`~/.local/share/dartomat/unclear/`)
+- [ ] Find out why 1 of the 21 darts of the first live test wasn't recognized (21:01:30, third dart next to S19 and S3); needs the pictures of such a case
 - [ ] More recordings, above all thrown darts, close to wires and close to each other: 12 darts are too few to judge the accuracy
 
 ## Phase 5 — Game Events

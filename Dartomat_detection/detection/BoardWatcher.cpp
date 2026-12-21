@@ -156,12 +156,13 @@ void BoardWatcher::evaluate(microseconds now)
 {
     std::vector<Camera *> active;
     std::vector<DartView> views;
-    for (Camera &camera : mCameras) {
+    for (std::size_t i = 0; i < mCameras.size(); ++i) {
+        Camera &camera = mCameras[i];
         if (!camera.model) {
             continue;
         }
         active.push_back(&camera);
-        views.push_back({ *camera.model, camera.before, average(camera.restingFrames), {} });
+        views.push_back({ *camera.model, camera.before, average(camera.restingFrames), {}, i });
         if (views.back().after.empty()) {
             return;
         }
@@ -204,13 +205,14 @@ void BoardWatcher::evaluate(microseconds now)
             camera->empty = camera->before;
         }
         mOccupied = false;
-        emitEvent(BoardEventType::Takeout);
+        emitEvent({ BoardEventType::Takeout, {}, {}, {}, {} });
         return;
     }
-    if (const auto dart = findDart(views)) {
+    std::string problem;
+    if (const auto dart = findDart(views, &problem)) {
         understood();
         mOccupied = true;
-        emitEvent(dart->removed ? BoardEventType::DartRemoved : BoardEventType::Dart, *dart);
+        emitEvent({ dart->removed ? BoardEventType::DartRemoved : BoardEventType::Dart, {}, *dart, {}, views });
         return;
     }
     if (surfaceUnchanged) {
@@ -227,16 +229,15 @@ void BoardWatcher::evaluate(microseconds now)
     if (now - *mUnclearSince >= kUnclearTimeout) {
         understood();
         mOccupied = true;
-        emitEvent(BoardEventType::Unclear);
+        emitEvent({ BoardEventType::Unclear, {}, {}, problem, views });
     }
 }
 
-void BoardWatcher::emitEvent(BoardEventType type, const FoundDart &dart)
+void BoardWatcher::emitEvent(BoardEvent event)
 {
     if (!mEventHandler) {
         return;
     }
-    BoardEvent event { type, microseconds(0), dart };
     for (const Camera &camera : mCameras) {
         if (camera.model) {
             event.timestamp = std::max(event.timestamp, camera.lastMovement);

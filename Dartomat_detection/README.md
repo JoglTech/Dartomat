@@ -57,6 +57,11 @@ walking by doesn't count.
 The log shows the position of every dart, its distance to the nearest wire
 and how long it took.
 
+When something changes that isn't recognized as a dart, or the cameras
+disagree about one, the pictures from before and after are kept in
+`~/.local/share/dartomat/unclear/<date>_<time>/`, together with the reason.
+Only the last 30 cases are kept.
+
 ## Recordings
 
 ```bash

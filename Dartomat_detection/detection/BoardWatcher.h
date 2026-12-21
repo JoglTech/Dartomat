@@ -6,6 +6,7 @@
 #include <deque>
 #include <functional>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "detection/DartFinder.h"
@@ -27,6 +28,8 @@ struct BoardEvent
     BoardEventType type;
     std::chrono::microseconds timestamp { 0 }; // when it had come to rest
     FoundDart dart; // for Dart and DartRemoved
+    std::string problem; // for Unclear: why it isn't a dart
+    std::vector<DartView> views; // what it was concluded from, except for Takeout
 };
 
 // What the app is told about a dart.
@@ -70,7 +73,7 @@ private:
     void forgetPictures();
     bool isAtRest() const;
     void evaluate(std::chrono::microseconds now);
-    void emitEvent(BoardEventType type, const FoundDart &dart = {});
+    void emitEvent(BoardEvent event);
 
     EventHandler mEventHandler;
     std::vector<Camera> mCameras;

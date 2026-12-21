@@ -302,14 +302,20 @@ bool wasThereBefore(const std::vector<DartView> &views, const std::vector<AxisLi
 
 } // namespace
 
-std::optional<FoundDart> findDart(const std::vector<DartView> &views)
+std::optional<FoundDart> findDart(const std::vector<DartView> &views, std::string *problem)
 {
+    const auto fail = [problem](const std::string &text) {
+        if (problem) {
+            *problem = text;
+        }
+        return std::nullopt;
+    };
     cv::RNG random(1); // the same pictures always give the same result
     std::vector<AxisLine> lines;
     for (std::size_t i = 0; i < views.size(); ++i) {
         const cv::Mat1b onBoard = views[i].change.mask & findBoardRegion(views[i].model, 0);
         if (cv::countNonZero(onBoard) > kMaxDartPixels) {
-            return std::nullopt; // that's more than a dart
+            return fail("too large for a dart in camera " + std::to_string(views[i].camera + 1));
         }
         if (auto line = findAxisLine(views[i].change.mask, random)) {
             line->view = i;
@@ -317,12 +323,13 @@ std::optional<FoundDart> findDart(const std::vector<DartView> &views)
         }
     }
     if (lines.size() < 2) {
-        return std::nullopt;
+        return fail("looks like a dart in " + std::to_string(lines.size()) + " camera(s) only");
     }
 
     // All cameras together, or else the best pair: another dart may hide
     // this one from the remaining camera.
     std::optional<Axis> axis = intersect(views, lines);
+    const std::string disagreement = axis ? std::to_string(axis->disagreement) + " mm" : "unknown";
     if (axis && !isPlausible(*axis, views, lines)) {
         axis.reset();
     }
@@ -344,7 +351,8 @@ std::optional<FoundDart> findDart(const std::vector<DartView> &views)
         lines = bestLines;
     }
     if (!axis) {
-        return std::nullopt;
+        return fail("the views of " + std::to_string(views.size()) + " cameras don't make up one dart (off by "
+                    + disagreement + ")");
     }
 
     const std::vector<AxisLine> refinedLines = withoutFlight(*axis, views, lines);

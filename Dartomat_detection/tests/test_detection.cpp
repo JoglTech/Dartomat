@@ -9,6 +9,7 @@
 
 #include "calibration/BoardCalibrator.h"
 #include "detection/BoardWatcher.h"
+#include "detection/Diagnostics.h"
 #include "protocol/DartomatProtocol.h"
 #include "tests/TestCameras.h"
 #include "tests/TestSupport.h"
@@ -187,6 +188,40 @@ void testLastingChange()
     expectEvents(scene.show(dimmed, 1000), "", "and stays accepted");
 }
 
+void testDiagnostics()
+{
+    const TemporaryFolder folder;
+    for (int day = 10; day < 40; ++day) {
+        std::filesystem::create_directories(folder.getPath() / ("2020-01-" + std::to_string(day) + "_00-00-00"));
+    }
+    std::filesystem::create_directories(folder.getPath() / "somebody else's");
+
+    Scene scene;
+    scene.show("empty");
+    scene.show("hand", 4000); // stays until it is given up
+    expect(scene.getEvents().size() == 1 && !scene.getEvents()[0].problem.empty(), "there is a reason");
+    if (scene.getEvents().empty()) {
+        return;
+    }
+    Logger logger(LogLevel::Error, false);
+    saveDiagnostics(scene.getEvents()[0], folder.getPath(), logger);
+
+    int cases = 0;
+    for (const auto &entry : std::filesystem::directory_iterator(folder.getPath())) {
+        const std::string name = entry.path().filename().string();
+        ++cases;
+        if (!name.starts_with("2020") && name != "somebody else's") {
+            const cv::Mat picture = cv::imread((entry.path() / "camera3-after.jpg").string());
+            expect(picture.cols == 1280 && std::filesystem::exists(entry.path() / "camera1-before.jpg"),
+                   "the pictures are saved");
+            expect(readFile(entry.path() / "description.txt").starts_with("Not recognized: "), "with a description");
+        }
+    }
+    expect(cases == 31 && !std::filesystem::exists(folder.getPath() / "2020-01-10_00-00-00"),
+           "only the oldest case is deleted");
+    expect(std::filesystem::exists(folder.getPath() / "somebody else's"), "and nothing else");
+}
+
 void testDetector()
 {
     std::vector<std::shared_ptr<PictureCamera::Control>> controls;
@@ -238,6 +273,7 @@ int main()
     testDisturbances();
     testRemovedDart();
     testLastingChange();
+    testDiagnostics();
     testDetector();
     return reportResult();
 }

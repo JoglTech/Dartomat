@@ -1,6 +1,7 @@
 #ifndef DARTOMAT_DETECTION_VISION_DARTDETECTOR_H
 #define DARTOMAT_DETECTION_VISION_DARTDETECTOR_H
 
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -42,6 +43,10 @@ public:
     // Set before start(). Called from the detector's threads.
     void setMessageHandler(MessageHandler handler);
 
+    // Set before start(). Keeps the pictures of everything that wasn't (or
+    // only just) recognized there, to find out why. By default nowhere.
+    void setDiagnosticsFolder(const std::filesystem::path &folder);
+
     // Returns false, after an ERROR message per missing camera, if not all
     // cameras can be opened.
     bool start();
@@ -63,6 +68,7 @@ private:
 
     Logger &mLogger;
     MessageHandler mMessageHandler;
+    std::filesystem::path mDiagnosticsFolder;
     bool mRunning;
     std::vector<int> mFailedCalibrations; // per camera, in a row; only used by the calibration's thread
     // Last, because their threads use the members above.

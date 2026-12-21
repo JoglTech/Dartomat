@@ -222,6 +222,7 @@ int main(int argc, char *argv[])
     detector.setMessageHandler([&logger, &protocol](const common::DeviceMessage &message) {
         logger.info("-> " + protocol.encode(message));
     });
+    detector.setDiagnosticsFolder((dataFolder() + QStringLiteral("/unclear")).toStdString());
     if (!detector.start()) {
         return kExitCameraProblem;
     }
