@@ -5,7 +5,7 @@
 #
 # Needs: python3, a Qt 6 installation with the Svg module (found via
 # CMAKE_PREFIX_PATH or the default search), and macOS's iconutil for the
-# .icns (skipped elsewhere).
+# .icns and sips for the iOS icon (both skipped elsewhere).
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -26,6 +26,25 @@ QT_QPA_PLATFORM=offscreen "$work/build/render_icons" "$here/dartomat.svg" "$work
 cp "$work/png/icon_1024.png" "$out/dartomat-1024.png"
 cp "$work/png/icon_256.png" "$out/dartomat-256.png"
 cp "$work/png/dartomat.ico" "$out/dartomat.ico"
+
+# iOS: one 1024 px picture in the asset catalog, without alpha channel
+# (the App Store refuses icons with one); sips is macOS-only.
+if command -v sips >/dev/null; then
+    mkdir -p "$work/ios"
+    QT_QPA_PLATFORM=offscreen "$work/build/render_icons" "$here/dartomat-ios.svg" "$work/ios" 1024
+    sips -s format jpeg -s formatOptions 100 "$work/ios/icon_1024.png" --out "$work/ios/icon.jpg" >/dev/null
+    sips -s format png "$work/ios/icon.jpg" --out "$root/app/ios/Assets.xcassets/AppIcon.appiconset/AppIcon.png" >/dev/null
+fi
+
+# Android: the foreground layer of the adaptive icon, 108 dp per density.
+mkdir -p "$work/android"
+QT_QPA_PLATFORM=offscreen "$work/build/render_icons" "$here/dartomat-android.svg" "$work/android" \
+    108 162 216 324 432
+for pair in mdpi:108 hdpi:162 xhdpi:216 xxhdpi:324 xxxhdpi:432; do
+    dir="$root/app/android/res/mipmap-${pair%%:*}"
+    mkdir -p "$dir"
+    cp "$work/android/icon_${pair##*:}.png" "$dir/ic_launcher_foreground.png"
+done
 
 if command -v iconutil >/dev/null; then
     set_dir="$work/dartomat.iconset"

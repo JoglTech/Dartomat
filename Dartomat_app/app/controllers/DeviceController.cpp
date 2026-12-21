@@ -22,6 +22,7 @@ DeviceController::DeviceController(SettingsController *settings, QObject *parent
 {
     connect(&mDeviceManager, &device::DeviceManager::deviceFound, this, &DeviceController::onDeviceFound);
     connect(&mDeviceManager, &device::DeviceManager::scanFinished, this, &DeviceController::onScanFinished);
+    connect(&mDeviceManager, &device::DeviceManager::transportError, this, &DeviceController::setLastError);
     connect(&mDeviceManager, &device::DeviceManager::connectionStateChanged, this, &DeviceController::onConnectionStateChanged);
     connect(&mDeviceManager, &device::DeviceManager::hitReceived, this, &DeviceController::onHitReceived);
     connect(&mDeviceManager, &device::DeviceManager::capabilitiesReceived, this, &DeviceController::onCapabilitiesReceived);

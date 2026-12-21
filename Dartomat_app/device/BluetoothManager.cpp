@@ -1,6 +1,8 @@
 #include "device/BluetoothManager.h"
 
+#include <QCoreApplication>
 #include <QLowEnergyDescriptor>
+#include <QPermissions>
 
 namespace dartomat::device {
 
@@ -19,6 +21,7 @@ const QBluetoothUuid kNotifyCharacteristicUuid(QStringLiteral("{6E400003-B5A3-F3
 BluetoothManager::BluetoothManager(QObject *parent)
     : DeviceTransport(parent)
     , mDiscoveryAgent(nullptr)
+    , mAskingPermission(false)
     , mController(nullptr)
     , mUartService(nullptr)
 {
@@ -31,10 +34,39 @@ BluetoothManager::~BluetoothManager()
 
 void BluetoothManager::startScan()
 {
-    if (mDiscoveryAgent) {
+    if (mDiscoveryAgent || mAskingPermission) {
         return;
     }
 
+    // Android 12+ and iOS only allow scanning once the user agreed; asking
+    // first shows the OS prompt instead of failing the scan.
+    QBluetoothPermission permission;
+    permission.setCommunicationModes(QBluetoothPermission::Access);
+    switch (qApp->checkPermission(permission)) {
+    case Qt::PermissionStatus::Granted:
+        startDiscovery();
+        return;
+    case Qt::PermissionStatus::Undetermined:
+        mAskingPermission = true;
+        qApp->requestPermission(permission, this, [this](const QPermission &answer) {
+            mAskingPermission = false;
+            if (answer.status() == Qt::PermissionStatus::Granted) {
+                startDiscovery();
+            } else {
+                emit errorOccurred(QStringLiteral("Bluetooth permission denied"));
+                emit scanFinished();
+            }
+        });
+        return;
+    case Qt::PermissionStatus::Denied:
+        emit errorOccurred(QStringLiteral("Bluetooth permission denied -- allow it in the system settings"));
+        emit scanFinished();
+        return;
+    }
+}
+
+void BluetoothManager::startDiscovery()
+{
     mDiscoveryAgent = new QBluetoothDeviceDiscoveryAgent(this);
 
     connect(mDiscoveryAgent, &QBluetoothDeviceDiscoveryAgent::deviceDiscovered,
@@ -103,8 +135,23 @@ void BluetoothManager::onDeviceDiscovered(const QBluetoothDeviceInfo &device)
 
 void BluetoothManager::onDiscoveryErrorOccurred(QBluetoothDeviceDiscoveryAgent::Error error)
 {
-    Q_UNUSED(error);
-    emit errorOccurred(QStringLiteral("Device discovery failed"));
+    switch (error) {
+    case QBluetoothDeviceDiscoveryAgent::PoweredOffError:
+        emit errorOccurred(QStringLiteral("Bluetooth is turned off"));
+        break;
+    case QBluetoothDeviceDiscoveryAgent::MissingPermissionsError:
+        emit errorOccurred(QStringLiteral("Bluetooth permission denied"));
+        break;
+    default:
+        emit errorOccurred(QStringLiteral("Device discovery failed"));
+        break;
+    }
+    // The agent doesn't emit finished() after an error, but the scan is over.
+    if (mDiscoveryAgent) {
+        mDiscoveryAgent->deleteLater();
+        mDiscoveryAgent = nullptr;
+        emit scanFinished();
+    }
 }
 
 void BluetoothManager::onControllerConnected()

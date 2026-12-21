@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The dark tile of the other platforms' icons (BACKGROUND_TOP in
+         tools/icon/make_icon_svg.py). -->
+    <color name="ic_launcher_background">#2a2f3a</color>
+</resources>

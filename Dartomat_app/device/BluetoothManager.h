@@ -52,10 +52,13 @@ private slots:
     void onServiceErrorOccurred(QLowEnergyService::ServiceError error);
 
 private:
+    void startDiscovery();
     void failConnection(const QString &message);
     void resetConnectionState();
 
     QBluetoothDeviceDiscoveryAgent *mDiscoveryAgent;
+    // Waiting for the user to answer the OS's Bluetooth permission prompt.
+    bool mAskingPermission;
     QLowEnergyController *mController;
     QLowEnergyService *mUartService;
     QLowEnergyCharacteristic mWriteCharacteristic;

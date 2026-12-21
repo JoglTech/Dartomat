@@ -98,7 +98,7 @@ Tools for this phase (in this folder):
 - Small housing that mounts rigidly (screw thread or flat back); identical model for all cameras
 - Buy one first and check it with `check_cameras.sh` before buying the rest
 
-- [x] Choose the webcams per the requirements above; check with `check_cameras.sh` — 3× HBVCAM USB Camera, checked 2026-12-21: MJPEG 1280×720 at 30 fps, manual exposure and white balance, no focus control (fixed or lens ring)
+- [x] Choose the webcams per the requirements above; check with `check_cameras.sh` — 3× HBVCAM USB Camera, checked 2026-12-21: MJPEG 1280×720 at 30 fps (their largest size, checked again 2026-12-22), manual exposure and white balance, no focus control (fixed or lens ring)
 - [x] All three cameras at once, pictures usable — not measured with `setup/test_capture.sh`; accepted 2026-12-21 because the same setup already works very well with Autodarts
 - [x] Mounting: camera positions/angles around the board (approx. 120° apart for 3 cameras), close to the board surface, rigidly fixed
 - [x] Lighting: in place as part of the setup proven with Autodarts
@@ -196,6 +196,7 @@ Codes of the `ERROR` messages: see `DetectorError` in `vision/DartDetector.h`. T
 - [x] Keep the pictures of darts less than 3 mm from a wire, too, so mistakes like this one can be looked into
 - [x] Test with known answers (2026-12-21 23:28–23:33): one dart just outside the double, one just inside, all the way round. Live 40 of 46 right; the pictures of 45 of them now serve as a check of changes (offline 40 of 45 before the next point)
 - [x] A camera that sees the new dart mostly in front of or behind one that was there before is left out if the other two suffice (offline 41 of 45). Tried without success: removing the old dart from the picture, weighting cameras by how clearly they see the line, choosing lines by how well the cameras agree
+- Tried 2026-12-21 without success: measuring the line across barrel and shaft on the difference of the pictures (sub-pixel) instead of the change mask. The cameras then agreed worse in almost every case (shadows and the background shift the middle); offline 38-40 of 45 instead of 41
 - [ ] Remaining mistakes of that test: the edge of a flight taken for the axis (a dart low on the board, its flight large in front of a camera), two flights merging into one, and 1.5-2 mm of plain inaccuracy. Next: find the axis from barrel and shaft only, and measure it on the picture's edges instead of the change mask
 - [ ] Recorded test dataset (via Phase 2 replay) with known correct values (actual sector/ring per dart)
 - [ ] Extend the automatic evaluation: hit rate overall, by sector/ring, typical errors (neighboring sector, wrong ring)

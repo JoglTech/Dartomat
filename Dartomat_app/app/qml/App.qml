@@ -8,6 +8,15 @@ import Dartomat
 Item {
     id: root
 
+    // Android's back button/gesture: does what the page's own back arrow
+    // does. False on the home page, where back leaves the app.
+    function goBack() {
+        if (stack.depth <= 1)
+            return false
+        stack.currentItem.backClicked()
+        return true
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0

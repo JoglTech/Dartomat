@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import Dartomat
 
 // The player to throw: remaining score (large), the darts of this turn in
-// three slots, and the turn total.
+// three slots, and the turn total. The darts can be left to a TurnDarts.
 Rectangle {
     id: root
 
@@ -13,6 +13,7 @@ Rectangle {
     // [{ sector, ring, points }] -- at most 3
     property var darts: []
     property bool compact: false
+    property bool showDarts: true
     // The turn is over (3 darts or bust) and waits for "Next".
     property bool turnComplete: false
     property bool bust: false
@@ -35,7 +36,7 @@ Rectangle {
         id: layout
         anchors.fill: parent
         anchors.margins: root.compact ? Theme.spacing : Theme.padding
-        columns: root.compact ? 2 : 1
+        columns: root.compact && root.showDarts ? 2 : 1
         columnSpacing: Theme.padding
         rowSpacing: root.compact ? 2 : Theme.spacing
 
@@ -62,6 +63,7 @@ Rectangle {
         }
 
         ColumnLayout {
+            visible: root.showDarts
             Layout.fillWidth: !root.compact
             Layout.alignment: root.compact ? Qt.AlignRight | Qt.AlignVCenter : Qt.AlignHCenter
             spacing: 4

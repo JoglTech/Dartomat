@@ -4,13 +4,18 @@ qt_standard_project_setup(REQUIRES 6.5)
 
 qt_policy(SET QTP0004 NEW)
 
-# macOS app icon: copied into the bundle's Resources folder.
-set(DARTOMAT_ICNS ${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/dartomat.icns)
-set_source_files_properties(${DARTOMAT_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+# App icon. macOS: the .icns, copied into the bundle's Resources folder.
+# iOS: an asset catalog that Xcode compiles. Android: see android/res below.
+if(IOS)
+    set(DARTOMAT_APP_ICON ${CMAKE_CURRENT_SOURCE_DIR}/ios/Assets.xcassets)
+elseif(APPLE)
+    set(DARTOMAT_APP_ICON ${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/dartomat.icns)
+    set_source_files_properties(${DARTOMAT_APP_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+endif()
 
 qt_add_executable(Dartomat
     main.cpp
-    ${DARTOMAT_ICNS}
+    ${DARTOMAT_APP_ICON}
     controllers/GameController.cpp
     controllers/GameController.h
     controllers/DeviceController.cpp
@@ -23,10 +28,10 @@ qt_add_executable(Dartomat
     controllers/PlayerController.h
 )
 
-# Used by app/Info.plist.in (CMake substitutes these as ${VAR} when
+# Used by app/Info.plist.in and app/ios/Info.plist.in (CMake substitutes these as ${VAR} when
 # processing MACOSX_BUNDLE_INFO_PLIST below). NSBluetoothAlwaysUsageDescription
-# in that file is required for BluetoothManager to work on macOS/iOS at all --
-# see the comment there.
+# in those files is required for BluetoothManager to work on macOS/iOS at
+# all -- see the comment there.
 set(MACOSX_BUNDLE_BUNDLE_NAME "Dartomat")
 set(MACOSX_BUNDLE_GUI_IDENTIFIER "org.dartomat.app")
 set(MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
@@ -39,6 +44,43 @@ set_target_properties(Dartomat PROPERTIES
     MACOSX_BUNDLE TRUE
     MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in
 )
+
+if(IOS)
+    # Sign with your Apple developer team to run on a device (the simulator
+    # needs none): -DDARTOMAT_IOS_TEAM=<team id>, shown in Xcode under
+    # Settings > Accounts or in the Apple developer account.
+    set(DARTOMAT_IOS_TEAM "" CACHE STRING "Apple developer team id for signing the iOS app")
+    set_target_properties(Dartomat PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER ${MACOSX_BUNDLE_GUI_IDENTIFIER}
+        # 1 = iPhone, 2 = iPad
+        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
+        XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME AppIcon
+    )
+    if(DARTOMAT_IOS_TEAM)
+        set_target_properties(Dartomat PROPERTIES
+            XCODE_ATTRIBUTE_DEVELOPMENT_TEAM ${DARTOMAT_IOS_TEAM}
+            XCODE_ATTRIBUTE_CODE_SIGN_STYLE Automatic
+        )
+    endif()
+endif()
+
+if(ANDROID)
+    # Must grow with every release: 1.2.3 -> 10203.
+    math(EXPR DARTOMAT_VERSION_CODE
+        "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
+    # android/ holds the launcher icon (an adaptive icon: board in front of
+    # the tile colour); Qt's manifest template does the rest. The Bluetooth
+    # permissions come from the Qt Bluetooth module.
+    set_target_properties(Dartomat PROPERTIES
+        QT_ANDROID_PACKAGE_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/android
+        QT_ANDROID_PACKAGE_NAME ${MACOSX_BUNDLE_GUI_IDENTIFIER}
+        QT_ANDROID_APP_NAME "Dartomat"
+        QT_ANDROID_APP_ICON "@mipmap/ic_launcher"
+        QT_ANDROID_VERSION_NAME ${PROJECT_VERSION}
+        QT_ANDROID_VERSION_CODE ${DARTOMAT_VERSION_CODE}
+    )
+endif()
 
 # The version shown in the app (Settings) and reported to the OS comes from
 # project(VERSION) in Dartomat_app/CMakeLists.txt -- the single place to
@@ -92,6 +134,7 @@ qt_add_qml_module(Dartomat
         qml/pages/SettingsPage.qml
         qml/components/Dartboard.qml
         qml/components/ScoreDisplay.qml
+        qml/components/TurnDarts.qml
         qml/components/PlayerCard.qml
         qml/components/ConnectionIndicator.qml
         qml/components/Keypad.qml

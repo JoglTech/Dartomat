@@ -34,6 +34,7 @@ DeviceManager::DeviceManager(const QList<DeviceTransport *> &transports, QObject
                 emit scanFinished();
             }
         });
+        connect(transport, &DeviceTransport::errorOccurred, this, &DeviceManager::transportError);
         connect(transport, &DeviceTransport::connected, this, [this, transport] { onTransportConnected(transport); });
         connect(transport, &DeviceTransport::disconnected, this, [this, transport] { onTransportDisconnected(transport); });
         connect(transport, &DeviceTransport::dataReceived, this, [this, transport](const QByteArray &data) {

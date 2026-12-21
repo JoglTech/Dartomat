@@ -65,6 +65,8 @@ public:
 signals:
     void deviceFound(const QBluetoothDeviceInfo &device);
     void scanFinished();
+    // A transport failed, e.g. Bluetooth is off or not allowed.
+    void transportError(const QString &message);
 
     void connectionStateChanged(dartomat::device::DeviceConnectionState state);
 

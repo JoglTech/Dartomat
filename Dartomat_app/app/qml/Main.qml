@@ -39,6 +39,13 @@ ApplicationWindow {
     font.pixelSize: Theme.fonts.sizeMedium
 
     App {
+        id: app
         anchors.fill: parent
+    }
+
+    // On Android, back closes the window unless something takes it.
+    onClosing: (close) => {
+        if (Qt.platform.os === "android" && app.goBack())
+            close.accepted = false
     }
 }

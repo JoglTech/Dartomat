@@ -103,9 +103,7 @@ Page {
                 compact: !root.wide
                 playerName: root.currentPlayer ? root.currentPlayer.name : ""
                 score: root.currentPlayer ? root.currentPlayer.score : 0
-                darts: GameController.currentTurnDarts
-                bust: GameController.turnBust
-                turnComplete: GameController.turnComplete
+                showDarts: false
             }
 
             ListView {
@@ -142,6 +140,16 @@ Page {
             Layout.fillHeight: true
             spacing: Theme.spacing
 
+            // The darts of this turn, large: they matter more than the board.
+            TurnDarts {
+                Layout.fillWidth: true
+                Layout.preferredHeight: root.wide ? Math.max(110, Math.min(root.height * 0.24, 200)) : 72
+                compact: !root.wide
+                darts: GameController.currentTurnDarts
+                bust: GameController.turnBust
+                turnComplete: GameController.turnComplete
+            }
+
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
@@ -168,10 +176,16 @@ Page {
                 Layout.fillHeight: true
                 currentIndex: root.inputMode
 
-                Dartboard {
-                    interactive: root.acceptsDarts
-                    markers: GameController.currentTurnDarts
-                    onHit: (sector, ring) => root.enterDart(sector, ring)
+                Item {
+                    Dartboard {
+                        // Big enough to tap a treble, no bigger.
+                        anchors.centerIn: parent
+                        width: Math.min(parent.width, parent.height, root.wide ? 560 : parent.width)
+                        height: width
+                        interactive: root.acceptsDarts
+                        markers: GameController.currentTurnDarts
+                        onHit: (sector, ring) => root.enterDart(sector, ring)
+                    }
                 }
                 Keypad {
                     interactive: root.acceptsDarts
