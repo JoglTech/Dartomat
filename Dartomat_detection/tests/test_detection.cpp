@@ -133,6 +133,9 @@ public:
             case BoardEventType::TooDark:
                 text += "too dark";
                 break;
+            case BoardEventType::BrightAgain:
+                text += "bright again";
+                break;
             }
             while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) {
                 text.pop_back(); // the protocol's line end
@@ -267,7 +270,8 @@ void testLight()
 
     expectEvents(scene.show(dim("empty", 0.05), 2000), "", "a short darkness doesn't matter");
     expectEvents(scene.show(dim("empty", 0.05), 9000), "too dark; ", "a longer one is reported once");
-    expectEvents(scene.show("empty") + scene.show("d17"), "HIT 17 DOUBLE; ", "it goes on when the light is back");
+    expectEvents(scene.show("empty") + scene.show("d17"), "bright again; HIT 17 DOUBLE; ",
+                 "it goes on when the light is back");
 }
 
 void testUnrecognizedDart()
@@ -349,7 +353,7 @@ void testDiagnostics()
     expect(std::filesystem::exists(folder.getPath() / "somebody else's"), "and nothing else");
 }
 
-void testDetector()
+void testDetector(bool startInTheDark)
 {
     std::vector<std::shared_ptr<PictureCamera::Control>> controls;
     std::vector<std::unique_ptr<CameraSource>> sources;
@@ -377,9 +381,27 @@ void testDetector()
         return messages.size() == count && messages.back().getType() == type;
     };
 
+    if (startInTheDark) {
+        const JpegSet dark = dim("empty", 0.06);
+        for (std::size_t i = 0; i < kCameras; ++i) {
+            controls[i]->show(dark[i]);
+        }
+        expect(detector.start(), "the detector starts in the dark");
+        expect(waitUntil([&] { return isLast(1, common::DeviceMessageType::Error); }, 60000), "and complains");
+        std::this_thread::sleep_for(std::chrono::seconds(3));
+        const auto problems = detector.getOpenProblems();
+        expect(isLast(1, common::DeviceMessageType::Error) && problems.size() == 1 && problems[0].getErrorCode() == 6,
+               "once for all cameras");
+        for (std::size_t i = 0; i < kCameras; ++i) {
+            expect(!detector.getCalibration(i), "nothing is calibrated in the dark");
+        }
+        const std::lock_guard lock(mutex);
+        messages.clear();
+    }
     show("empty");
-    expect(detector.start(), "the detector starts");
+    expect(startInTheDark || detector.start(), "the detector starts");
     expect(waitUntil([&] { return detector.isCalibrated(); }, 20000), "and calibrates itself");
+    expect(detector.getOpenProblems().empty(), "nothing is wrong then");
     // Its first look at the empty board; there is no message for that.
     std::this_thread::sleep_for(std::chrono::milliseconds(1500));
     show("d17");
@@ -417,7 +439,10 @@ int main(int argc, char *argv[])
         testDiagnostics();
     }
     if (part.empty() || part == "detector") {
-        testDetector();
+        testDetector(false);
+    }
+    if (part.empty() || part == "dark") {
+        testDetector(true);
     }
     return reportResult();
 }

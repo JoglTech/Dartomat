@@ -52,9 +52,10 @@ private:
 
 struct Link
 {
-    explicit Link(int heartbeatIntervalMs = 60000)
+    explicit Link(int heartbeatIntervalMs = 60000, int reminderIntervalMs = 60000)
         : logger(LogLevel::Error, false)
-        , link(std::unique_ptr<LinePeripheral>(peripheral), makeCapabilities(), logger, heartbeatIntervalMs)
+        , link(std::unique_ptr<LinePeripheral>(peripheral), makeCapabilities(), logger, heartbeatIntervalMs,
+               reminderIntervalMs)
     {
     }
 
@@ -87,7 +88,7 @@ void processEvents(int milliseconds = 0)
 void testGreeting()
 {
     Link link;
-    link.link.setGreetingSource(
+    link.link.setProblemSource(
         [] { return std::vector<common::DeviceMessage> { common::DeviceMessage::error(2, "Camera cam1 is gone") }; });
     link.link.start();
     link.peripheral->connectApp();
@@ -131,6 +132,24 @@ void testHeartbeat()
            "sends heartbeats");
 }
 
+void testReminder()
+{
+    Link link(60000, 20);
+    bool dark = true;
+    link.link.setProblemSource([&dark] {
+        return dark ? std::vector<common::DeviceMessage> { common::DeviceMessage::error(6, "Too dark") }
+                    : std::vector<common::DeviceMessage> {};
+    });
+    link.link.start();
+    link.peripheral->connectApp();
+    link.peripheral->takeLines();
+    processEvents(300);
+    expect(link.peripheral->takeLines().size() >= 3, "reminds of a problem");
+    dark = false;
+    processEvents(100);
+    expect(link.peripheral->takeLines().empty(), "until it is solved");
+}
+
 void testUnnoticedReconnect()
 {
     Link link;
@@ -150,6 +169,7 @@ int main(int argc, char *argv[])
     testGreeting();
     testMessages();
     testHeartbeat();
+    testReminder();
     testUnnoticedReconnect();
     return reportResult();
 }

@@ -30,11 +30,12 @@ public:
 
     // The logger must outlive the link.
     AppLink(std::unique_ptr<LinePeripheral> peripheral, const common::DeviceCapabilities &capabilities, Logger &logger,
-            int heartbeatIntervalMs = 5000);
+            int heartbeatIntervalMs = 5000, int reminderIntervalMs = 15000);
 
-    // Set before start(). What an app has to know that connects now, e.g.
-    // that a camera is missing.
-    void setGreetingSource(MessageSource source);
+    // Set before start(). What keeps the detection from working at the
+    // moment, e.g. a missing camera. The app is told when it connects and
+    // reminded until it is solved, since it shows messages only briefly.
+    void setProblemSource(MessageSource source);
 
     void start();
 
@@ -44,6 +45,7 @@ public:
 private:
     void send(const common::DeviceMessage &message, LogLevel level);
     void greet();
+    void sendProblems();
     void onLineReceived(const QString &line);
     void onError(const QString &message);
 
@@ -51,8 +53,9 @@ private:
     common::DeviceCapabilities mCapabilities;
     Logger &mLogger;
     common::DartomatProtocol mProtocol;
-    MessageSource mGreetingSource;
+    MessageSource mProblemSource;
     QTimer mHeartbeatTimer;
+    QTimer mReminderTimer;
     QElapsedTimer mSinceGreeting;
     QString mLastError;
 };

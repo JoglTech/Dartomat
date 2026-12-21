@@ -5,7 +5,7 @@
 namespace dartomat::detection {
 
 AppLink::AppLink(std::unique_ptr<LinePeripheral> peripheral, const common::DeviceCapabilities &capabilities,
-                 Logger &logger, int heartbeatIntervalMs)
+                 Logger &logger, int heartbeatIntervalMs, int reminderIntervalMs)
     : mPeripheral(std::move(peripheral))
     , mCapabilities(capabilities)
     , mLogger(logger)
@@ -30,16 +30,19 @@ AppLink::AppLink(std::unique_ptr<LinePeripheral> peripheral, const common::Devic
             send(common::DeviceMessage::heartbeat(), LogLevel::Debug);
         }
     });
+    mReminderTimer.setInterval(reminderIntervalMs);
+    connect(&mReminderTimer, &QTimer::timeout, this, &AppLink::sendProblems);
 }
 
-void AppLink::setGreetingSource(MessageSource source)
+void AppLink::setProblemSource(MessageSource source)
 {
-    mGreetingSource = std::move(source);
+    mProblemSource = std::move(source);
 }
 
 void AppLink::start()
 {
     mHeartbeatTimer.start();
+    mReminderTimer.start();
     mPeripheral->start();
 }
 
@@ -62,10 +65,17 @@ void AppLink::greet()
 {
     mSinceGreeting.start();
     send(common::DeviceMessage::capabilities(mCapabilities), LogLevel::Info);
-    if (mGreetingSource) {
-        for (const common::DeviceMessage &message : mGreetingSource()) {
-            send(message, LogLevel::Info);
-        }
+    sendProblems();
+    mReminderTimer.start();
+}
+
+void AppLink::sendProblems()
+{
+    if (!mProblemSource || !mPeripheral->isClientSubscribed()) {
+        return;
+    }
+    for (const common::DeviceMessage &message : mProblemSource()) {
+        send(message, LogLevel::Info);
     }
 }
 

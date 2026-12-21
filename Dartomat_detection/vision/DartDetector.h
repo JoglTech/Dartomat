@@ -66,8 +66,8 @@ public:
     std::optional<CameraCalibration> getCalibration(std::size_t camera) const;
     bool isCalibrated() const; // all cameras
 
-    // The ERROR messages about cameras that still don't work, for an app
-    // that connects later. Can be called from any thread.
+    // The ERROR messages about what still keeps the detection from working,
+    // for an app that connects later. Can be called from any thread.
     std::vector<common::DeviceMessage> getOpenProblems() const;
 
 private:
@@ -76,6 +76,7 @@ private:
     void onBoardEvent(const BoardEvent &event);
     void emitMessage(const common::DeviceMessage &message);
     void emitError(DetectorError error, const std::string &text);
+    void setTooDark(bool tooDark);
     void setOpenProblem(std::size_t camera, std::optional<common::DeviceMessage> problem);
 
     Logger &mLogger;
@@ -85,6 +86,7 @@ private:
     std::vector<int> mFailedCalibrations; // per camera, in a row; only used by the calibration's thread
     mutable std::mutex mProblemMutex;
     std::vector<std::optional<common::DeviceMessage>> mOpenProblems; // per camera, guarded by mProblemMutex
+    bool mTooDark; // for the detection; guarded by mProblemMutex
     // Last, because their threads use the members above.
     CameraGroup mCameras;
     AutoCalibration mCalibration;

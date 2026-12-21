@@ -25,6 +25,7 @@ struct CalibrationResult
 {
     std::optional<CameraCalibration> calibration;
     std::string problem; // why there is none
+    bool tooDark = false; // that is the problem
     bool moved = false; // the camera had another calibration before (see AutoCalibration::verify())
 };
 

@@ -19,11 +19,14 @@ constexpr int kFailuresUntilError = 5;
 // Darts are usually seen within half a millimetre.
 constexpr double kDoubtfulDisagreement = 1.0; // mm
 
+constexpr const char *kTooDarkText = "Too dark to see the board";
+
 } // namespace
 
 DartDetector::DartDetector(std::vector<std::unique_ptr<CameraSource>> cameras, Logger &logger)
     : mLogger(logger)
     , mRunning(false)
+    , mTooDark(false)
     , mCameras(std::move(cameras))
     , mCalibration(mCameras)
     , mDetection(mCameras.getCameraCount())
@@ -69,6 +72,7 @@ bool DartDetector::start()
     {
         const std::lock_guard lock(mProblemMutex);
         mOpenProblems.assign(mCameras.getCameraCount(), std::nullopt);
+        mTooDark = false;
     }
     mDetection.start();
     mCameras.start();
@@ -144,11 +148,24 @@ void DartDetector::onCalibrationResult(std::size_t camera, const CalibrationResu
     ++failures;
     if (failures == 1) {
         mLogger.warning("Camera \"" + name + "\" not calibrated yet: " + result.problem + "; trying again");
-    } else if (failures == kFailuresUntilError) {
+    }
+    if (failures < kFailuresUntilError) {
+        return;
+    }
+    const auto code = static_cast<int>(result.tooDark ? DetectorError::TooDark : DetectorError::NotCalibrated);
+    const auto message =
+        common::DeviceMessage::error(code, result.tooDark ? kTooDarkText : "Camera " + name + ": " + result.problem);
+    // The light affects all cameras: one message is enough.
+    const std::vector<common::DeviceMessage> known = getOpenProblems();
+    const bool isNew = std::none_of(known.begin(), known.end(), [&](const common::DeviceMessage &problem) {
+        return problem.getErrorMessage() == message.getErrorMessage();
+    });
+    setOpenProblem(camera, message);
+    if (failures == kFailuresUntilError) {
         mLogger.error("Camera \"" + name + "\" still not calibrated: " + result.problem);
-        const std::string text = "Camera " + name + ": " + result.problem;
-        setOpenProblem(camera, common::DeviceMessage::error(static_cast<int>(DetectorError::NotCalibrated), text));
-        emitError(DetectorError::NotCalibrated, text);
+    }
+    if (isNew && (failures == kFailuresUntilError || result.tooDark)) {
+        emitMessage(message);
     }
 }
 
@@ -182,7 +199,12 @@ void DartDetector::onBoardEvent(const BoardEvent &event)
         return;
     case BoardEventType::TooDark:
         mLogger.warning("Too dark to detect darts " + event.problem);
-        emitError(DetectorError::TooDark, "Too dark to detect darts");
+        setTooDark(true);
+        emitError(DetectorError::TooDark, kTooDarkText);
+        return;
+    case BoardEventType::BrightAgain:
+        mLogger.info("Bright enough again");
+        setTooDark(false);
         return;
     case BoardEventType::DartRemoved:
         text << "A dart was removed, " << event.dartCount << " left,";
@@ -211,11 +233,23 @@ std::vector<common::DeviceMessage> DartDetector::getOpenProblems() const
     const std::lock_guard lock(mProblemMutex);
     std::vector<common::DeviceMessage> problems;
     for (const auto &problem : mOpenProblems) {
-        if (problem) {
+        const bool known = problem && std::any_of(problems.begin(), problems.end(), [&](const auto &other) {
+            return other.getErrorMessage() == problem->getErrorMessage();
+        });
+        if (problem && !known) {
             problems.push_back(*problem);
         }
     }
+    if (mTooDark && problems.empty()) {
+        problems.push_back(common::DeviceMessage::error(static_cast<int>(DetectorError::TooDark), kTooDarkText));
+    }
     return problems;
+}
+
+void DartDetector::setTooDark(bool tooDark)
+{
+    const std::lock_guard lock(mProblemMutex);
+    mTooDark = tooDark;
 }
 
 void DartDetector::setOpenProblem(std::size_t camera, std::optional<common::DeviceMessage> problem)

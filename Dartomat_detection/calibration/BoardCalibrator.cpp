@@ -314,12 +314,15 @@ CalibrationResult findCalibration(const cv::Mat &picture)
 
 CalibrationResult calibrateCamera(const cv::Mat &picture)
 {
-    // Dark pictures often work, so this is only an explanation.
-    constexpr int kDarkWhiteLevel = 25;
     CalibrationResult result = findCalibration(picture);
-    if (!result.calibration && !picture.empty() && picture.type() == CV_8UC3
-        && findWhiteLevel(picture, cv::Mat1b(picture.size(), 255)) < kDarkWhiteLevel) {
-        result.problem = "the picture is too dark";
+    if (picture.empty() || picture.type() != CV_8UC3) {
+        return result;
+    }
+    // In the dark a calibration may seem to work but be off by centimetres.
+    const cv::Mat1b region = result.calibration ? findBoardRegion(result.calibration->model, 0)
+                                                : cv::Mat1b(picture.size(), 255);
+    if (findWhiteLevel(picture, region) < kMinWhiteLevel) {
+        result = { std::nullopt, "the picture is too dark", true };
     }
     return result;
 }

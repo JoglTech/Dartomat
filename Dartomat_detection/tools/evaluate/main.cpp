@@ -48,6 +48,8 @@ std::string describe(BoardEventType type)
         return "(disturbed)";
     case BoardEventType::TooDark:
         return "(too dark)";
+    case BoardEventType::BrightAgain:
+        return "(bright again)";
     }
     return {};
 }

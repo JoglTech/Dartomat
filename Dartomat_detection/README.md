@@ -76,7 +76,8 @@ Then search for boards in the app on another device and connect to
 connection breaks, the app reconnects by itself. Darts that are thrown while
 no app is connected are only logged. `--no-bluetooth` leaves out Bluetooth.
 
-Besides hits and takeouts the app shows these messages:
+Besides hits and takeouts the app shows these messages in a game. 2, 3 and 6
+are repeated every 15 seconds until the problem is solved:
 
 | Code | Meaning |
 |---|---|
@@ -84,7 +85,7 @@ Besides hits and takeouts the app shows these messages:
 | 3 | A camera can't make out the board |
 | 4 | A dart wasn't recognized, please enter it in the app |
 | 5 | A dart fell out after it was counted, please correct the score |
-| 6 | Too dark |
+| 6 | Too dark to see the board; it starts by itself once there is light |
 | 7 | The dart just counted is so close to a wire that the cameras disagree |
 
 To try only the connection, without cameras, use

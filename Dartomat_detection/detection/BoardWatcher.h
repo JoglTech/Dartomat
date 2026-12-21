@@ -24,7 +24,8 @@ enum class BoardEventType
     Takeout, // the board is empty again
     Unclear, // something of a dart's size changed that isn't recognized as one
     Disturbed, // something large changed for good, like the light or a camera's position
-    TooDark // nothing can be seen; reported once until it is brighter again
+    TooDark, // nothing can be seen; reported once
+    BrightAgain // the end of that
 };
 
 struct BoardEvent
@@ -104,6 +105,7 @@ private:
     std::chrono::microseconds getLastMovement() const;
     void evaluate(std::chrono::microseconds now);
     bool isTooDark(const std::vector<cv::Mat> &pictures, std::chrono::microseconds now);
+    void endDarkness();
     Finding recognize(Reference &reference, const std::vector<cv::Mat> &pictures, std::string &problem);
     void giveUp(const std::vector<cv::Mat> &pictures, const std::string &problem);
     void settle(std::chrono::microseconds now);

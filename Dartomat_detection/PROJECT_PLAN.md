@@ -166,7 +166,7 @@ Requirement (2026-12-21): fully automatic at every start; the user aligns and ma
 - [x] A dart that is removed isn't reported as a hit. If the others stay in for 5 s or the next dart is thrown, it fell out → `ERROR 5`; the player corrects the score in the app
 - [x] Something of a dart's size that isn't recognized as one → `ERROR 4`, the player enters it in the app
 - [x] Bounce-out: reports nothing (the app counts it as a miss on "Next"/takeout). A dart stuck outside the double ring is reported as `HIT 0 MISS`
-- [x] Too dark for 3 s → `ERROR 6`; it goes on by itself when there is light again
+- [x] Too dark for 3 s → `ERROR 6`; it goes on by itself when there is light again. Nothing is calibrated in the dark, and lasting problems are repeated every 15 s (after a live test on 2026-12-21: started without light, no message was visible)
 - [x] Low confidence: the cameras disagree by more than 1 mm and by more than the distance to the wire → `HIT` followed by `ERROR 7`
 - [x] Notice a camera that was moved: after each takeout and whenever the view changes a lot, the calibration is checked in the background and replaced if it is off by more than 2.5 pixels (two calibrations of the same view differ by up to 1). The other cameras carry on
 - [x] Ignore disturbances: light that changes everywhere alike is evened out, a slow change is followed; somebody in front of the board is waited for, and afterwards it goes on where it was

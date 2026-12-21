@@ -30,7 +30,6 @@ constexpr auto kRoutineInterval = milliseconds(5000);
 // Whoever pulls darts one by one doesn't pause that long.
 constexpr auto kPendingTime = milliseconds(5000);
 
-constexpr int kMinWhiteLevel = 25; // darts are still found at 40
 constexpr double kRemovalShare = 0.8; // see findRemovedShare()
 
 bool isUnchanged(int pixels)
@@ -77,6 +76,7 @@ common::DeviceMessage toHitMessage(const FoundDart &dart)
 
 BoardWatcher::BoardWatcher(std::size_t cameraCount)
     : mCameras(cameraCount)
+    , mDarknessReported(false)
 {
     reset();
 }
@@ -97,6 +97,7 @@ void BoardWatcher::setModel(std::size_t index, const std::optional<CameraModel> 
         camera.smallDartSpace = findBoardRegion(*model, kDartSpace, kReduction);
     }
     if (std::none_of(mCameras.begin(), mCameras.end(), [](const Camera &other) { return other.model.has_value(); })) {
+        endDarkness();
         reset();
         return;
     }
@@ -272,9 +273,16 @@ bool BoardWatcher::isTooDark(const std::vector<cv::Mat> &pictures, microseconds 
         }
         return true;
     }
-    mDarkSince.reset();
-    mDarknessReported = false;
+    endDarkness();
     return false;
+}
+
+void BoardWatcher::endDarkness()
+{
+    mDarkSince.reset();
+    if (std::exchange(mDarknessReported, false)) {
+        emitEvent({ BoardEventType::BrightAgain, {}, {}, 0, {}, {} });
+    }
 }
 
 BoardWatcher::Finding BoardWatcher::recognize(Reference &reference, const std::vector<cv::Mat> &pictures,
