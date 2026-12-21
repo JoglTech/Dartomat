@@ -5,8 +5,13 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
+#include <vector>
+
+#include <opencv2/imgcodecs.hpp>
 
 #include "vision/CameraSource.h"
 
@@ -51,6 +56,52 @@ private:
     std::string mName;
     std::shared_ptr<FakeCameraControl> mControl;
     bool mOpen = false;
+    int mCount = 0;
+};
+
+// Shows a picture that the test can change.
+class PictureCamera : public dartomat::detection::CameraSource
+{
+public:
+    struct Control
+    {
+        std::mutex mutex;
+        std::vector<unsigned char> jpeg;
+        std::atomic<bool> available { true };
+
+        void show(const std::vector<unsigned char> &encoded)
+        {
+            const std::lock_guard lock(mutex);
+            jpeg = encoded;
+        }
+        void show(const cv::Mat &picture)
+        {
+            std::vector<unsigned char> encoded;
+            cv::imencode(".jpg", picture, encoded, { cv::IMWRITE_JPEG_QUALITY, 95 });
+            show(encoded);
+        }
+    };
+
+    explicit PictureCamera(std::shared_ptr<Control> control, std::string name = "cam")
+        : mControl(std::move(control))
+        , mName(std::move(name))
+    {
+    }
+    std::string getName() const override { return mName; }
+    bool open() override { return mControl->available; }
+    void close() override { }
+    bool read(dartomat::detection::Frame &frame) override
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        const std::lock_guard lock(mControl->mutex);
+        frame.jpeg = mControl->jpeg;
+        frame.timestamp = std::chrono::milliseconds(++mCount * 5);
+        return mControl->available;
+    }
+
+private:
+    std::shared_ptr<Control> mControl;
+    std::string mName;
     int mCount = 0;
 };
 

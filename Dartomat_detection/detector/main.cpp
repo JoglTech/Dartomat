@@ -5,8 +5,8 @@
 //   dartomat-detector                    run until Ctrl+C / SIGTERM
 //   dartomat-detector --replay <folder>  use a recording instead of cameras
 //
-// So far it captures from the cameras, calibrates itself and logs the
-// messages the app would get; detection and the Bluetooth link follow (see PROJECT_PLAN.md).
+// So far it logs the messages the app would get; the Bluetooth link follows
+// (see PROJECT_PLAN.md).
 
 #include <cmath>
 #include <filesystem>
@@ -247,7 +247,7 @@ int main(int argc, char *argv[])
     if (checking && !replaying) {
         logger.info("Checking the cameras for " + std::to_string(kCheckDurationMs / 1000) + " seconds");
     } else if (!checking) {
-        logger.info("Running, stop with Ctrl+C (dart detection is not implemented yet)");
+        logger.info("Running, stop with Ctrl+C");
     }
 
     const int exitCode = app.exec();

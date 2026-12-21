@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "calibration/AutoCalibration.h"
+#include "detection/DetectionWorker.h"
 #include "logging/Logger.h"
 #include "protocol/DeviceMessage.h"
 #include "vision/CameraGroup.h"
@@ -26,8 +27,9 @@ enum class DetectorError
 // the host decides where the messages go (BLE on the Pi, in-process in the
 // app's all-in-one mode).
 //
-// It calibrates itself after every start and whenever a camera comes back.
-// Detecting darts follows in Phase 4 (see PROJECT_PLAN.md).
+// It calibrates itself after every start and whenever a camera comes back,
+// and detects darts as soon as two cameras are calibrated. The board as it
+// is at that moment counts as empty.
 class DartDetector
 {
 public:
@@ -56,6 +58,7 @@ public:
 private:
     void onCameraStatusChanged(std::size_t camera, bool working);
     void onCalibrationResult(std::size_t camera, const CalibrationResult &result);
+    void onBoardEvent(const BoardEvent &event);
     void emitMessage(const common::DeviceMessage &message);
 
     Logger &mLogger;
@@ -65,6 +68,7 @@ private:
     // Last, because their threads use the members above.
     CameraGroup mCameras;
     AutoCalibration mCalibration;
+    DetectionWorker mDetection;
 };
 
 } // namespace dartomat::detection

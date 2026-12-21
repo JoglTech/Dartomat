@@ -6,7 +6,7 @@ Dartomat app as a scoring board would: `HIT`, `TAKEOUT`, … over Bluetooth
 LE. The protocol is in `../Dartomat_common/protocol/` (shared with the
 app) and described in the app's `PROJECT_PLAN.md`, Phase 3.
 
-Status: **Phases 0 to 3 done, Phase 4 is next** (needs a longer recording first). All decisions are settled;
+Status: **Phases 0 to 3 done, Phase 4 works on recordings, to be confirmed on the Pi.** All decisions are settled;
 the phases are worked through in order. Check items off as you go.
 
 **Current focus**: the Raspberry Pi is the detection unit; every other
@@ -39,6 +39,7 @@ Dartomat/
 │   └── tests/
 ├── Dartomat_app/           the app (display)
 └── Dartomat_detection/     the detection
+    ├── detection/          noticing changes, finding the dart, following the board
     ├── vision/             OpenCV: camera capture, recording/replay, detection pipeline, game events
     ├── config/             settings (struct + JSON file)
     ├── logging/            log to console and file
@@ -51,7 +52,7 @@ Dartomat/
     └── tests/
 ```
 
-`calibration/`, `vision/`, `recording/`, `logging/` and the settings struct form the library `DartomatDetection`; reading the JSON file is a separate small library (`DartomatDetectionConfig`, Qt Core); `detector/` and later the app are its hosts. Include paths are relative to each project's folder (`"protocol/…"`, `"vision/…"`), so **top-level folder names must be unique across the three projects** (the app already uses `core/`, `device/`, `storage/`, `app/`).
+`calibration/`, `detection/`, `vision/`, `recording/`, `logging/` and the settings struct form the library `DartomatDetection`; reading the JSON file is a separate small library (`DartomatDetectionConfig`, Qt Core); `detector/` and later the app are its hosts. Include paths are relative to each project's folder (`"protocol/…"`, `"vision/…"`), so **top-level folder names must be unique across the three projects** (the app already uses `core/`, `device/`, `storage/`, `app/`).
 
 Pi build: `cmake -S . -B build -DDARTOMAT_BUILD_APP=OFF -DDARTOMAT_BUILD_DETECTION=ON`.
 
@@ -142,19 +143,24 @@ Requirement (2026-12-21): fully automatic at every start; the user aligns and ma
 
 ## Phase 4 — Detection Pipeline
 
-- [ ] Reference image per camera ("board as it is now") and updating it after every detected dart
-- [ ] Movement/change detection: a dart arrives → wait until the image is stable again (dart at rest)
-- [ ] Separate the dart in each camera image (difference to the reference, cleanup, outline)
-- [ ] Find the dart tip / entry point on the board surface in each camera
-- [ ] Triangulation: combine the cameras' lines of sight (`CameraModel::getViewRay`) into one position on the board; use the dart's whole axis, because the tip is hard to see on black fields and slightly sunk in or hidden; ignore or down-weight a camera whose view is blocked
-- [ ] Position → sector/ring → `HIT <sector> <RING>`, with a confidence value
-- [ ] Unit tests for geometry, triangulation and sector mapping (pure maths, no cameras needed)
+- [x] Reference image per camera ("board as it is now", averaged over five frames) and updating it after every detected dart
+- [x] Movement detection at a quarter of the picture size: something moves → wait until all cameras are at rest for 250 ms (`BoardWatcher`)
+- [x] Separate the dart in each camera image (difference to the reference, relative to the brightness)
+- [x] Find the dart's axis in each camera, without its flight. The tip isn't needed, it is often invisible
+- [x] Combine the cameras in space: the planes through their axes meet in the dart's axis, which leads to the entry point (`DartFinder`). If the three don't agree, the best plausible pair counts; if there is none, nothing is reported
+- [x] Position → sector/ring → `HIT <sector> <RING>`. Instead of a confidence value, the log shows the distance to the nearest wire and how well the cameras agree
+- [x] Automatic evaluation of recordings (`dartomat-evaluate`), taken forward from Phase 7
+- [x] Unit tests with recorded pictures: two rounds, two cameras only, a hand, damaged pictures, a dart that falls out, changing light
+- [x] Result 2026-12-21: all 12 darts and 3 takeouts of both recordings right, nothing invented, a dart that bounced off ignored. With good exposure the three cameras agree within 0.1–1.0 mm. With only two cameras 41 of 45 right (one wrong, three not recognized); the weak spot is a dart on the line between them
+- [ ] Confirm live on the Pi, including the time from dart to message
+- [ ] More recordings, above all thrown darts, close to wires and close to each other: 12 darts are too few to judge the accuracy
 
 ## Phase 5 — Game Events
 
 - [ ] Count darts per turn (1–3 darts on the board)
-- [ ] Takeout detection: hand in view / several darts disappear → board empty again → `TAKEOUT`, new reference image
-- [ ] Bounce-out / dart outside the scoring area: report nothing (the app counts it as a miss on "Next"/takeout) or report `HIT 0 MISS`, to be decided
+- [x] Takeout detection: board looks empty again → `TAKEOUT`, new reference image (done with Phase 4). A single dart that falls out or is removed isn't reported as a hit
+- [ ] Tell the app when a single dart was removed (the protocol has no message for it yet), and decide what happens to a dart that couldn't be recognized
+- [x] Bounce-out: reports nothing (the app counts it as a miss on "Next"/takeout). A dart stuck outside the double ring is reported as `HIT 0 MISS`
 - [ ] Error cases → `ERROR <code> <text>`: image too dark, low confidence (camera failed and calibration missing exist already)
 - [ ] Notice a camera that was moved while running (e.g. check the calibration after each takeout) and recalibrate it
 - [ ] Ignore disturbances: people walking past, shadows, changing light
@@ -172,7 +178,7 @@ Requirement (2026-12-21): fully automatic at every start; the user aligns and ma
 ## Phase 7 — Accuracy & Performance
 
 - [ ] Recorded test dataset (via Phase 2 replay) with known correct values (actual sector/ring per dart)
-- [ ] Automatic evaluation: hit rate overall, by sector/ring, typical errors (neighboring sector, wrong ring)
+- [ ] Extend the automatic evaluation: hit rate overall, by sector/ring, typical errors (neighboring sector, wrong ring)
 - [ ] Measure latency (dart at rest → `HIT` sent) and CPU/RAM on the Pi 5
 - [ ] Test on weaker models (Pi 4, possibly Pi 3 / Zero 2): which resolution/frame rate/number of cameras still works
 - [ ] Tune parameters for the Pi (resolution, region of interest, frame rate)

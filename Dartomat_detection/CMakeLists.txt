@@ -24,6 +24,14 @@ add_library(DartomatDetection STATIC
     calibration/RoughBoardFinder.h
     config/DetectorConfig.cpp
     config/DetectorConfig.h
+    detection/BoardWatcher.cpp
+    detection/BoardWatcher.h
+    detection/DartFinder.cpp
+    detection/DartFinder.h
+    detection/DetectionWorker.cpp
+    detection/DetectionWorker.h
+    detection/PictureChange.cpp
+    detection/PictureChange.h
     logging/Logger.cpp
     logging/Logger.h
     recording/Recording.cpp
@@ -81,6 +89,7 @@ target_link_libraries(DartomatDetectionHost PUBLIC
 
 add_subdirectory(detector)
 add_subdirectory(tools/ble_check)
+add_subdirectory(tools/evaluate)
 add_subdirectory(tools/record)
 
 if(DARTOMAT_BUILD_TESTS)

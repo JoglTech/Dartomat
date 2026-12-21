@@ -44,6 +44,19 @@ detector runs, restart it.
 drawn lines must lie on the wires and the yellow numbers next to the real
 ones.
 
+## Detecting darts
+
+Starts as soon as the cameras are calibrated. **The board should be empty
+then**: the board as it is at that moment counts as empty, so darts that are
+already in it aren't reported. When something has moved and is at rest again
+for a quarter of a second, the new picture is compared with the last one.
+Every camera shows the axis of the new dart, and together they give the
+point where it entered the board. A hand, a dart bouncing off or somebody
+walking by doesn't count.
+
+The log shows the position of every dart, its distance to the nearest wire
+and how long it took.
+
 ## Recordings
 
 ```bash
@@ -61,6 +74,15 @@ A recording can replace the cameras on any computer:
 dartomat-detector --replay <folder>           # in real time
 dartomat-detector --replay <folder> --check   # as fast as possible, with a report
 ```
+
+How well the detection does on recordings, compared with what was typed in:
+
+```bash
+./build/Dartomat_detection/tools/evaluate/dartomat-evaluate recordings/*
+```
+
+It lists every dart with its position and exits with 1 if anything differs.
+`--without 2` leaves out the second camera.
 
 The file format is described in [recording/Recording.h](recording/Recording.h).
 

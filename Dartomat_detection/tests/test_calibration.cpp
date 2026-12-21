@@ -239,46 +239,6 @@ void testNoBoard()
     expect(!calibrateCamera(withoutNumbers).calibration, "never guesses the 20 without numbers");
 }
 
-// Shows a picture that the test can change.
-class PictureCamera : public CameraSource
-{
-public:
-    struct Control
-    {
-        std::mutex mutex;
-        std::vector<unsigned char> jpeg;
-        std::atomic<bool> available { true };
-
-        void show(const cv::Mat &picture)
-        {
-            std::vector<unsigned char> encoded;
-            cv::imencode(".jpg", picture, encoded, { cv::IMWRITE_JPEG_QUALITY, 95 });
-            const std::lock_guard lock(mutex);
-            jpeg = encoded;
-        }
-    };
-
-    explicit PictureCamera(std::shared_ptr<Control> control)
-        : mControl(std::move(control))
-    {
-    }
-    std::string getName() const override { return "cam"; }
-    bool open() override { return mControl->available; }
-    void close() override { }
-    bool read(Frame &frame) override
-    {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        const std::lock_guard lock(mControl->mutex);
-        frame.jpeg = mControl->jpeg;
-        frame.timestamp = std::chrono::milliseconds(++mCount * 5);
-        return mControl->available;
-    }
-
-private:
-    std::shared_ptr<Control> mControl;
-    int mCount = 0;
-};
-
 void testCalibratesByItself()
 {
     const auto control = std::make_shared<PictureCamera::Control>();
