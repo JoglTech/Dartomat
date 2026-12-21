@@ -4,6 +4,8 @@ project(DartomatCommon LANGUAGES CXX)
 
 add_library(DartomatCommon STATIC
     board/Ring.h
+    protocol/DartShorthand.cpp
+    protocol/DartShorthand.h
     protocol/DartomatProtocol.cpp
     protocol/DartomatProtocol.h
     protocol/DeviceMessage.cpp

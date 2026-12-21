@@ -22,14 +22,43 @@ First start, with all cameras plugged in:
 ./build/Dartomat_detection/detector/dartomat-detector --check
 ```
 
+`--check` runs all cameras for five seconds and fails if one doesn't
+deliver the configured size and frame rate. The reported brightness helps
+with setting `capture.exposure`.
+
 Only one program can use a camera at a time, so stop other dart software
 (e.g. Autodarts) first.
 
+## Recordings
+
+```bash
+./build/Dartomat_detection/tools/record/dartomat-record
+```
+
+records all cameras to `recordings/<date>_<time>/`. After every dart type
+what it really hit (`t20`, `d16`, `s5`, `bull`, `bullseye`, `miss`), after
+pulling the darts `takeout`. `undo` takes back the last entry, `quit` ends
+the recording. It also stops by itself when less than 500 MB are free.
+
+A recording can replace the cameras on any computer:
+
+```bash
+dartomat-detector --replay <folder>           # in real time
+dartomat-detector --replay <folder> --check   # as fast as possible, with a report
+```
+
+The file format is described in [recording/Recording.h](recording/Recording.h).
+
 ## Mac (development)
 
-Library, tests and program also build on the Mac (`brew install cmake ninja qt`);
-add `-DCMAKE_PREFIX_PATH=/opt/homebrew` to the `cmake -S` line. Cameras are
-found by USB port on Linux only, so `--init-config` finds none here.
+Everything builds on the Mac, but live cameras work on Linux only, so use
+recordings here. OpenCV 4 like on the Pi, not 5:
+
+```bash
+brew install cmake ninja qt opencv@4
+cmake -S . -B build -G Ninja -DDARTOMAT_BUILD_DETECTION=ON \
+      "-DCMAKE_PREFIX_PATH=/opt/homebrew;/opt/homebrew/opt/opencv@4"
+```
 
 ## Configuration
 
@@ -48,7 +77,5 @@ Missing settings use the defaults shown; unknown ones cause a warning.
 | `capture.whiteBalance` | `4600` | Fixed white balance in Kelvin |
 | `logging.level` | `info` | `debug`, `info`, `warning` or `error` |
 | `logging.file` | empty | Empty: `~/.local/share/dartomat/detector.log`. At 5 MB it moves to `detector.log.1` |
-
-The `capture` settings take effect in Phase 2.
 
 Exit codes: 0 fine, 1 camera problem, 2 configuration problem.

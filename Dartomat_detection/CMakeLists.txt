@@ -2,6 +2,7 @@
 project(DartomatDetection VERSION 0.1.0 LANGUAGES CXX)
 
 find_package(Qt6 REQUIRED COMPONENTS Core)
+find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc imgcodecs videoio)
 find_package(Threads REQUIRED)
 
 # The detection itself. Free of Qt, Bluetooth and the app: it emits
@@ -11,19 +12,35 @@ add_library(DartomatDetection STATIC
     config/DetectorConfig.h
     logging/Logger.cpp
     logging/Logger.h
+    recording/Recording.cpp
+    recording/Recording.h
+    recording/RecordingWriter.cpp
+    recording/RecordingWriter.h
     vision/CameraDiscovery.cpp
     vision/CameraDiscovery.h
+    vision/CameraGroup.cpp
+    vision/CameraGroup.h
+    vision/CameraSource.h
     vision/DartDetector.cpp
     vision/DartDetector.h
+    vision/Frame.cpp
+    vision/Frame.h
+    vision/LiveCamera.cpp
+    vision/LiveCamera.h
 )
 
 target_include_directories(DartomatDetection PUBLIC
     ${PROJECT_SOURCE_DIR}
 )
 
+target_include_directories(DartomatDetection SYSTEM PUBLIC
+    ${OpenCV_INCLUDE_DIRS}
+)
+
 target_link_libraries(DartomatDetection PUBLIC
     DartomatCommon
     Threads::Threads
+    ${OpenCV_LIBS}
 )
 
 # Reading and writing the configuration as JSON (Qt Core).
@@ -37,8 +54,20 @@ target_link_libraries(DartomatDetectionConfig PUBLIC
     Qt6::Core
 )
 
+# What the command-line programs share: finding the configuration, console
+# input, stopping on Ctrl+C.
+add_library(DartomatDetectionHost STATIC
+    host/HostSupport.cpp
+    host/HostSupport.h
+)
+
+target_link_libraries(DartomatDetectionHost PUBLIC
+    DartomatDetectionConfig
+)
+
 add_subdirectory(detector)
 add_subdirectory(tools/ble_check)
+add_subdirectory(tools/record)
 
 if(DARTOMAT_BUILD_TESTS)
     add_subdirectory(tests)

@@ -6,7 +6,7 @@ Dartomat app as a scoring board would: `HIT`, `TAKEOUT`, … over Bluetooth
 LE. The protocol is in `../Dartomat_common/protocol/` (shared with the
 app) and described in the app's `PROJECT_PLAN.md`, Phase 3.
 
-Status: **Phase 1 done except for the check on the Pi.** All decisions are settled;
+Status: **Phases 0 and 1 done; Phase 2 is written and waits for the test with the real cameras.** All decisions are settled;
 the phases are worked through in order. Check items off as you go.
 
 **Current focus**: the Raspberry Pi is the detection unit; every other
@@ -43,6 +43,8 @@ Dartomat/
     ├── vision/             OpenCV: camera capture, recording/replay, detection pipeline, game events
     ├── config/             settings (struct + JSON file)
     ├── logging/            log to console and file
+    ├── recording/          saving and replaying camera pictures
+    ├── host/               what the command-line programs share
     ├── detector/           Pi service: Qt Core + BLE peripheral
     ├── calibration/        calibration tool (D6)
     ├── setup/              Pi install and camera check scripts
@@ -50,7 +52,7 @@ Dartomat/
     └── tests/
 ```
 
-`geometry/`, `vision/`, `logging/` and the settings struct form the library `DartomatDetection`; reading the JSON file is a separate small library (`DartomatDetectionConfig`, Qt Core); `detector/` and later the app are its hosts. Include paths are relative to each project's folder (`"protocol/…"`, `"vision/…"`), so **top-level folder names must be unique across the three projects** (the app already uses `core/`, `device/`, `storage/`, `app/`).
+`geometry/`, `vision/`, `recording/`, `logging/` and the settings struct form the library `DartomatDetection`; reading the JSON file is a separate small library (`DartomatDetectionConfig`, Qt Core); `detector/` and later the app are its hosts. Include paths are relative to each project's folder (`"protocol/…"`, `"vision/…"`), so **top-level folder names must be unique across the three projects** (the app already uses `core/`, `device/`, `storage/`, `app/`).
 
 Pi build: `cmake -S . -B build -DDARTOMAT_BUILD_APP=OFF -DDARTOMAT_BUILD_DETECTION=ON`.
 
@@ -113,15 +115,17 @@ Tools for this phase (in this folder):
 - [x] Logging: levels, console and file, size-limited
 - [x] Unit-test setup (same plain-CTest style as the app)
 - [x] Build instructions (`README.md`); builds and passes its tests on the Mac
-- [ ] Build on the Pi, tests pass, `--init-config` finds all three cameras and `--check` passes
+- [x] Build on the Pi, tests pass, `--init-config` finds all three cameras and `--check` passes — confirmed 2026-12-21
 
 ## Phase 2 — Camera Capture
 
-- [ ] Camera interface (capture frames, set resolution/frame rate/exposure) with an OpenCV/UVC implementation
-- [ ] Several cameras in parallel (one thread per camera), with a timestamp per frame
-- [ ] Fix camera settings (manual exposure/white balance/focus) so the image stays stable
-- [ ] Identify cameras stably across reboots/replugging (not just by index). The three cameras are identical and `/dev/v4l/by-id` lists only one of them, so use `/dev/v4l/by-path` (= the USB port; each camera must stay on its port)
-- [ ] **Recording & replay**: save frames of all cameras to disk and play them back as a "virtual camera". This is the basis for offline development on any computer and for reproducible tests.
+- [x] Camera interface (`CameraSource`) with an OpenCV/V4L2 implementation (`LiveCamera`, Linux only so far). Frames stay JPEG-compressed until somebody needs the pixels
+- [x] Several cameras in parallel (`CameraGroup`, one thread per camera), with the driver's timestamp per frame; a lost camera is reported (`ERROR 2`) and reopened
+- [x] Fix camera settings (manual exposure and white balance; the cameras have no focus control)
+- [x] Identify cameras stably across reboots/replugging: by `/dev/v4l/by-path` (= the USB port; the three cameras are identical, and `/dev/v4l/by-id` lists only one of them)
+- [x] **Recording & replay**: `dartomat-record` saves all cameras plus what was really hit; `dartomat-detector --replay` plays it back like live cameras
+- [ ] On the Pi: `dartomat-detector --check` passes with all three cameras (1280×720 at 30 fps)
+- [ ] First recording with real darts, replayed on the Mac
 
 ## Phase 3 — Calibration
 

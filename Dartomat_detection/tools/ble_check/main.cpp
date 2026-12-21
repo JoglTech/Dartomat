@@ -20,6 +20,7 @@
 #include <QTimer>
 
 #include "BlePeripheral.h"
+#include "protocol/DartShorthand.h"
 #include "protocol/DartomatProtocol.h"
 #include "protocol/DeviceCapabilities.h"
 #include "protocol/DeviceMessage.h"
@@ -46,29 +47,8 @@ std::string toLower(std::string text)
 // Turns a typed shortcut or raw protocol line into a message to send.
 std::optional<common::DeviceMessage> parseCommand(const std::string &input, const common::DartomatProtocol &protocol)
 {
-    const std::string lower = toLower(input);
-    if (lower == "takeout") {
-        return common::DeviceMessage::takeout();
-    }
-    if (lower == "miss") {
-        return common::DeviceMessage::hit(0, common::Ring::Miss);
-    }
-    if (lower == "25" || lower == "bull") {
-        return common::DeviceMessage::hit(25, common::Ring::OuterBull);
-    }
-    if (lower == "50" || lower == "bullseye") {
-        return common::DeviceMessage::hit(25, common::Ring::InnerBull);
-    }
-    if (lower.size() >= 2 && (lower[0] == 's' || lower[0] == 'd' || lower[0] == 't')
-        && lower.find_first_not_of("0123456789", 1) == std::string::npos) {
-        const int sector = std::stoi(lower.substr(1));
-        if (sector < 1 || sector > 20) {
-            return std::nullopt;
-        }
-        const common::Ring ring = lower[0] == 's' ? common::Ring::Single
-                                  : lower[0] == 'd' ? common::Ring::Double
-                                                    : common::Ring::Treble;
-        return common::DeviceMessage::hit(sector, ring);
+    if (const auto message = common::parseDartShorthand(input)) {
+        return message;
     }
     return protocol.decode(input);
 }

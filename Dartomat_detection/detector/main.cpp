@@ -1,14 +1,17 @@
 // dartomat-detector -- the detection as a program for the Raspberry Pi.
 //
-//   dartomat-detector --init-config   find the cameras, write a configuration
-//   dartomat-detector --check         check configuration and cameras, then exit
-//   dartomat-detector                 run until Ctrl+C / SIGTERM
+//   dartomat-detector --init-config      find the cameras, write a configuration
+//   dartomat-detector --check            run the cameras briefly and report on them
+//   dartomat-detector                    run until Ctrl+C / SIGTERM
+//   dartomat-detector --replay <folder>  use a recording instead of cameras
 //
-// So far it checks its cameras and logs the messages the app would get;
-// capture, detection and the Bluetooth link follow (see PROJECT_PLAN.md).
+// So far it captures from the cameras and logs the messages the app would
+// get; detection and the Bluetooth link follow (see PROJECT_PLAN.md).
 
-#include <csignal>
+#include <cmath>
+#include <iomanip>
 #include <iostream>
+#include <sstream>
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -16,35 +19,26 @@
 #include <QStandardPaths>
 #include <QTimer>
 
+#include <opencv2/core.hpp>
+
 #include "config/ConfigFile.h"
+#include "host/HostSupport.h"
 #include "logging/Logger.h"
 #include "protocol/DartomatProtocol.h"
+#include "recording/Recording.h"
 #include "vision/CameraDiscovery.h"
 #include "vision/DartDetector.h"
+#include "vision/LiveCamera.h"
 
 using namespace dartomat;
 using namespace dartomat::detection;
 
 namespace {
 
-constexpr int kExitOk = 0;
-constexpr int kExitCameraProblem = 1;
-constexpr int kExitConfigProblem = 2;
-
-constexpr int kStopCheckIntervalMs = 200;
-
-volatile std::sig_atomic_t gStopRequested = 0;
-
-void requestStop(int)
-{
-    gStopRequested = 1;
-}
-
-QString defaultConfigPath()
-{
-    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
-        + QStringLiteral("/dartomat/detector.json");
-}
+constexpr int kCheckDurationMs = 5000;
+constexpr int kFinishedCheckIntervalMs = 100;
+// Slower than this share of the configured frame rate fails the check.
+constexpr double kMinFrameRateShare = 0.9;
 
 QString defaultLogPath()
 {
@@ -82,6 +76,42 @@ int initConfig(const QString &path)
     return kExitOk;
 }
 
+// Logs what each camera delivered; returns whether it's as configured.
+bool reportCameras(const CameraGroup &cameras, const CaptureConfig &expected, Logger &logger)
+{
+    bool allGood = true;
+    for (std::size_t i = 0; i < cameras.getCameraCount(); ++i) {
+        const CameraStats stats = cameras.getStats(i);
+        const cv::Mat picture = decodeFrame(cameras.getLatestFrame(i));
+        const std::string name = "Camera \"" + cameras.getCameraName(i) + "\": ";
+        if (picture.empty()) {
+            logger.error(name + "no usable picture");
+            allGood = false;
+            continue;
+        }
+
+        const cv::Scalar mean = cv::mean(picture);
+        std::ostringstream text;
+        text << std::fixed << std::setprecision(1) << name << picture.cols << "x" << picture.rows << ", "
+             << stats.getFramesPerSecond() << " fps, " << stats.frames << " frames, "
+             << static_cast<double>(stats.bytes) / static_cast<double>(stats.frames) / 1024.0 << " KB each, brightness "
+             << std::setprecision(0) << (mean[0] + mean[1] + mean[2]) / 3.0 << " of 255";
+
+        const bool good = picture.cols == expected.width && picture.rows == expected.height
+            && stats.getFramesPerSecond() >= kMinFrameRateShare * expected.framesPerSecond;
+        if (good) {
+            logger.info(text.str());
+        } else {
+            std::ostringstream wanted;
+            wanted << " -- expected " << expected.width << "x" << expected.height << " at "
+                   << expected.framesPerSecond << " fps";
+            logger.error(text.str() + wanted.str());
+            allGood = false;
+        }
+    }
+    return allGood;
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -97,68 +127,86 @@ int main(int argc, char *argv[])
     const QCommandLineOption initOption(QStringLiteral("init-config"),
                                         QStringLiteral("Find the connected cameras and write a new configuration."));
     const QCommandLineOption checkOption(QStringLiteral("check"),
-                                         QStringLiteral("Check configuration and cameras, then exit."));
-    parser.addOptions({ configOption, initOption, checkOption });
+                                         QStringLiteral("Run the cameras briefly, report on them, then exit."));
+    const QCommandLineOption replayOption(QStringLiteral("replay"),
+                                          QStringLiteral("Use a recording instead of the cameras. No configuration "
+                                                         "needed. With --check at full speed."),
+                                          QStringLiteral("folder"));
+    parser.addOptions({ configOption, initOption, checkOption, replayOption });
     parser.process(app);
 
     const QString configPath = parser.value(configOption);
     if (parser.isSet(initOption)) {
         return initConfig(configPath);
     }
+    const bool checking = parser.isSet(checkOption);
+    const bool replaying = parser.isSet(replayOption);
 
     Logger logger;
-    const ConfigLoadResult loaded = loadConfig(configPath);
-    for (const std::string &warning : loaded.warnings) {
-        logger.warning("Configuration: " + warning);
-    }
-    if (!loaded.config) {
-        logger.error("Cannot use the configuration " + configPath.toStdString());
-        for (const std::string &error : loaded.errors) {
-            logger.error("  " + error);
+    CaptureConfig capture;
+    std::vector<std::unique_ptr<CameraSource>> cameras;
+    if (replaying) {
+        Recording recording;
+        std::string error;
+        if (!loadRecording(parser.value(replayOption).toStdString(), recording, error)) {
+            logger.error("Cannot replay: " + error);
+            return kExitCameraProblem;
         }
-        if (!QFile::exists(configPath)) {
-            logger.error("Create one with: dartomat-detector --init-config");
+        logger.info("Replaying " + recording.folder.string() + ", " + std::to_string(recording.darts.size())
+                    + " noted darts and takeouts");
+        capture = recording.capture;
+        cameras = createReplayCameras(recording, checking ? ReplaySpeed::AsFastAsPossible : ReplaySpeed::RealTime);
+    } else {
+        const auto config = loadConfigOrLog(configPath, logger);
+        if (!config) {
+            return kExitConfigProblem;
         }
-        return kExitConfigProblem;
+        logger.setLevel(config->logging.level);
+        const std::string logPath =
+            config->logging.file.empty() ? defaultLogPath().toStdString() : config->logging.file;
+        if (!logger.openFile(logPath)) {
+            logger.warning("Cannot write the log file " + logPath + ", logging to the console only");
+        }
+        logger.info("dartomat-detector " DARTOMAT_DETECTION_VERSION ", configuration " + configPath.toStdString());
+        capture = config->capture;
+        cameras = createLiveCameras(*config, logger);
     }
-    const DetectorConfig &config = *loaded.config;
-
-    logger.setLevel(config.logging.level);
-    const std::string logPath =
-        config.logging.file.empty() ? defaultLogPath().toStdString() : config.logging.file;
-    if (!logger.openFile(logPath)) {
-        logger.warning("Cannot write the log file " + logPath + ", logging to the console only");
-    }
-    logger.info("dartomat-detector " DARTOMAT_DETECTION_VERSION ", configuration " + configPath.toStdString());
 
     const common::DartomatProtocol protocol;
-    DartDetector detector(config, logger);
+    DartDetector detector(std::move(cameras), logger);
     detector.setMessageHandler([&logger, &protocol](const common::DeviceMessage &message) {
         logger.info("-> " + protocol.encode(message));
     });
-
     if (!detector.start()) {
         return kExitCameraProblem;
     }
-    if (parser.isSet(checkOption)) {
-        logger.info("Check passed");
-        return kExitOk;
-    }
 
-    // Signal handlers may do next to nothing, so they only set a flag.
-    std::signal(SIGINT, requestStop);
-    std::signal(SIGTERM, requestStop);
-    QTimer stopTimer;
-    QObject::connect(&stopTimer, &QTimer::timeout, &app, [] {
-        if (gStopRequested) {
+    quitOnSignal(app);
+    QTimer finishedTimer;
+    QObject::connect(&finishedTimer, &QTimer::timeout, &app, [&detector] {
+        if (detector.getCameras().isFinished()) {
             QCoreApplication::quit();
         }
     });
-    stopTimer.start(kStopCheckIntervalMs);
+    finishedTimer.start(kFinishedCheckIntervalMs);
+    if (checking && !replaying) {
+        QTimer::singleShot(kCheckDurationMs, &app, &QCoreApplication::quit);
+        logger.info("Checking the cameras for " + std::to_string(kCheckDurationMs / 1000) + " seconds");
+    } else if (!checking) {
+        logger.info("Running, stop with Ctrl+C (dart detection is not implemented yet)");
+    }
 
-    logger.info("Running, stop with Ctrl+C (dart detection is not implemented yet)");
     const int exitCode = app.exec();
     detector.stop();
+    const bool allGood = reportCameras(detector.getCameras(), capture, logger);
+    if (checking) {
+        if (allGood) {
+            logger.info("Check passed");
+        } else {
+            logger.error("Check failed");
+        }
+        return allGood ? kExitOk : kExitCameraProblem;
+    }
     logger.info("Stopped");
     return exitCode;
 }

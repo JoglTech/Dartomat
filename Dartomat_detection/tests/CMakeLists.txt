@@ -6,6 +6,10 @@ add_executable(test_detector_config test_detector_config.cpp TestSupport.h)
 target_link_libraries(test_detector_config PRIVATE DartomatDetectionConfig)
 add_test(NAME test_detector_config COMMAND test_detector_config)
 
-add_executable(test_dart_detector test_dart_detector.cpp TestSupport.h)
+add_executable(test_dart_detector test_dart_detector.cpp TestCameras.h TestSupport.h)
 target_link_libraries(test_dart_detector PRIVATE DartomatDetection)
 add_test(NAME test_dart_detector COMMAND test_dart_detector)
+
+add_executable(test_recording test_recording.cpp TestSupport.h)
+target_link_libraries(test_recording PRIVATE DartomatDetection)
+add_test(NAME test_recording COMMAND test_recording)

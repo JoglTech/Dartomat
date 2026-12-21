@@ -5,6 +5,7 @@
 #include <string>
 
 #include "board/Ring.h"
+#include "protocol/DartShorthand.h"
 #include "protocol/DartomatProtocol.h"
 #include "protocol/DeviceCapabilities.h"
 #include "protocol/DeviceMessage.h"
@@ -157,6 +158,22 @@ void testEncodeDecodeRoundTripError()
     expect(decoded->getErrorMessage() == "board disconnected unexpectedly", "round-tripped error message matches");
 }
 
+void testShorthand()
+{
+    const DartomatProtocol protocol;
+    const auto toLine = [&protocol](const std::string &text) {
+        const auto message = parseDartShorthand(text);
+        return message ? protocol.encode(*message) : std::string("-");
+    };
+    expect(toLine("t20") == "HIT 20 TREBLE" && toLine("D16") == "HIT 16 DOUBLE" && toLine("s5") == "HIT 5 SINGLE",
+           "ring letter and sector");
+    expect(toLine("bull") == "HIT 25 OUTER_BULL" && toLine("50") == "HIT 25 INNER_BULL", "bulls");
+    expect(toLine("miss") == "HIT 0 MISS" && toLine("takeout") == "TAKEOUT", "miss and takeout");
+    for (const char *invalid : { "", "t", "t0", "t21", "x20", "20", "t20x", "t99999999999" }) {
+        expect(toLine(invalid) == "-", std::string("rejected: \"") + invalid + "\"");
+    }
+}
+
 } // namespace
 
 int main()
@@ -171,6 +188,7 @@ int main()
     testEncodeDecodeRoundTripHeartbeat();
     testTakeout();
     testEncodeDecodeRoundTripError();
+    testShorthand();
 
     if (gFailures > 0) {
         std::cerr << gFailures << " test(s) failed.\n";
