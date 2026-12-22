@@ -64,6 +64,8 @@ if(WIN32)
         set(CPACK_PACKAGE_FILE_NAME "Dartomat-${PROJECT_VERSION}-windows-x64")
     endif()
 else()
+    # Lower case, as Linux programs are named: started as "dartomat".
+    set_target_properties(Dartomat PROPERTIES OUTPUT_NAME dartomat)
     install(TARGETS Dartomat RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     install(FILES linux/org.dartomat.app.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
