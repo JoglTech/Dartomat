@@ -3,6 +3,8 @@ find_package(Qt6 REQUIRED COMPONENTS Core Sql)
 add_library(DartomatStorage STATIC
     Database.cpp
     Database.h
+    GameStatistics.cpp
+    GameStatistics.h
 )
 
 target_include_directories(DartomatStorage PUBLIC

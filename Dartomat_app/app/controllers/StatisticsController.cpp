@@ -6,7 +6,9 @@
 
 #include "app/controllers/GameController.h"
 #include "core/game/Dart.h"
+#include "core/game/Games.h"
 #include "storage/Database.h"
+#include "storage/GameStatistics.h"
 
 namespace dartomat::app {
 
@@ -88,6 +90,53 @@ QVariantMap StatisticsController::playerStatistics(int playerId) const
         { QStringLiteral("successfulCheckouts"), stats.successfulCheckouts },
         { QStringLiteral("checkoutPercentage"), stats.checkoutPercentage },
     };
+}
+
+QVariantList StatisticsController::gameTypeStatistics(int playerId) const
+{
+    if (!mDatabase) {
+        return {};
+    }
+    const std::vector<storage::GameResult> games = mDatabase->getPlayerGames(playerId);
+
+    QVariantList result;
+    for (int typeValue = 0; core::isValidGameType(typeValue); ++typeValue) {
+        const auto type = static_cast<core::GameType>(typeValue);
+        const storage::GameTypeStatistics stats = storage::computeGameTypeStatistics(type, playerId, games);
+        if (stats.gamesPlayed == 0) {
+            continue;
+        }
+
+        QVariantList values;
+        for (const storage::StatValue &value : stats.values) {
+            QString text = QStringLiteral("\u2013");
+            if (value.available) {
+                switch (value.format) {
+                case storage::StatValue::Format::Count:
+                    text = QString::number(static_cast<long long>(value.value));
+                    break;
+                case storage::StatValue::Format::Decimal:
+                    text = QString::number(value.value, 'f', 1);
+                    break;
+                case storage::StatValue::Format::Percent:
+                    text = QString::number(value.value, 'f', 1) + QLatin1Char('%');
+                    break;
+                }
+            }
+            values.append(QVariantMap {
+                { QStringLiteral("label"), QString::fromStdString(value.label) },
+                { QStringLiteral("value"), text },
+            });
+        }
+        result.append(QVariantMap {
+            { QStringLiteral("gameType"), typeValue },
+            { QStringLiteral("gamesPlayed"), stats.gamesPlayed },
+            { QStringLiteral("gamesWon"), stats.gamesWon },
+            { QStringLiteral("dartsThrown"), stats.dartsThrown },
+            { QStringLiteral("values"), values },
+        });
+    }
+    return result;
 }
 
 QVariantMap StatisticsController::gameDetails(int gameId) const

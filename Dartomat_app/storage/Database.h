@@ -112,6 +112,8 @@ public:
 
     // Statistics
     PlayerStatistics getPlayerStatistics(int playerId) const;
+    // Every game the player took part in, oldest first, with all throws.
+    std::vector<GameResult> getPlayerGames(int playerId) const;
 
 private:
     bool ensureSchema();

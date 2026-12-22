@@ -50,6 +50,11 @@ public:
     //   successfulCheckouts, checkoutPercentage }
     Q_INVOKABLE QVariantMap playerStatistics(int playerId) const;
 
+    // The player's figures per game type they played, in game-type order:
+    // [{ gameType, gamesPlayed, gamesWon, dartsThrown,
+    //    values: [{ label, value (text, "–" if none yet) }] }]
+    Q_INVOKABLE QVariantList gameTypeStatistics(int playerId) const;
+
     // Same shape as one gameHistory entry, plus
     // throws: [{ playerId, setNumber, legNumber, sector, ring, points,
     //            isCheckoutAttempt, isSuccessfulCheckout }].

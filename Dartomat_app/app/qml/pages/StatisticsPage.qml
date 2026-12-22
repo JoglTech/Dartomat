@@ -9,6 +9,39 @@ Page {
 
     signal backClicked()
 
+    // A grid of figures: big value above a small label.
+    component StatGrid: GridLayout {
+        property var values: []
+        Layout.fillWidth: true
+        columnSpacing: Theme.padding
+        rowSpacing: Theme.spacing
+
+        Repeater {
+            model: parent.values
+            ColumnLayout {
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                spacing: 2
+                Label {
+                    Layout.fillWidth: true
+                    text: parent.modelData.value
+                    elide: Text.ElideRight
+                    color: Theme.colors.text
+                    font.pixelSize: Theme.fonts.sizeLarge
+                    font.bold: true
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: parent.modelData.label
+                    color: Theme.colors.textMuted
+                    font.pixelSize: Theme.fonts.sizeSmall
+                    elide: Text.ElideRight
+                }
+            }
+        }
+    }
+
     background: Rectangle {
         color: Theme.colors.background
     }
@@ -83,49 +116,84 @@ Page {
                         StatisticsController.gameHistory
                         return StatisticsController.playerStatistics(modelData.id)
                     }
+                    readonly property var perGame: {
+                        StatisticsController.gameHistory
+                        return StatisticsController.gameTypeStatistics(modelData.id)
+                    }
+                    readonly property int columns: playerStats.width >= 520 ? 4 : 2
+                    readonly property int dartsThrown: {
+                        let sum = 0
+                        for (const game of perGame)
+                            sum += game.dartsThrown
+                        return sum
+                    }
+                    readonly property string mostPlayed: {
+                        let most = null
+                        for (const game of perGame) {
+                            if (!most || game.gamesPlayed > most.gamesPlayed)
+                                most = game
+                        }
+                        return most ? Theme.gameTypeName(most.gameType) : "\u2013"
+                    }
 
                     width: playerStats.width
                     title: modelData.name
 
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: playerStats.width >= 520 ? 4 : 2
-                        columnSpacing: Theme.padding
+                    StatGrid {
+                        columns: statsCard.columns
+                        values: [
+                            { label: qsTr("Games won"),
+                              value: qsTr("%1/%2").arg(statsCard.stats.gamesWon).arg(statsCard.stats.gamesPlayed) },
+                            { label: qsTr("Win rate"),
+                              value: statsCard.stats.gamesPlayed > 0
+                                  ? qsTr("%1%").arg((100 * statsCard.stats.gamesWon / statsCard.stats.gamesPlayed).toFixed(0))
+                                  : "\u2013" },
+                            { label: qsTr("Darts thrown"), value: String(statsCard.dartsThrown) },
+                            { label: qsTr("Most played"), value: statsCard.mostPlayed }
+                        ]
+                    }
 
-                        Repeater {
-                            model: [
-                                { label: qsTr("Games won"),
-                                  value: qsTr("%1/%2").arg(statsCard.stats.gamesWon).arg(statsCard.stats.gamesPlayed) },
-                                { label: qsTr("X01 3-dart average"),
-                                  value: statsCard.stats.totalThrows > 0 ? statsCard.stats.threeDartAverage.toFixed(1) : "–" },
-                                { label: statsCard.stats.checkoutAttempts > 0
-                                      ? qsTr("Checkout %1/%2").arg(statsCard.stats.successfulCheckouts).arg(statsCard.stats.checkoutAttempts)
-                                      : qsTr("Checkout"),
-                                  value: statsCard.stats.checkoutAttempts > 0
-                                      ? qsTr("%1%").arg(statsCard.stats.checkoutPercentage.toFixed(1))
-                                      : "–" },
-                                { label: qsTr("X01 darts"), value: String(statsCard.stats.totalThrows) }
-                            ]
-                            ColumnLayout {
-                                required property var modelData
+                    Label {
+                        Layout.fillWidth: true
+                        visible: statsCard.perGame.length === 0
+                        text: qsTr("No games played yet.")
+                        color: Theme.colors.textMuted
+                    }
+
+                    // One block per game type the player has played.
+                    Repeater {
+                        model: statsCard.perGame
+                        ColumnLayout {
+                            id: gameBlock
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.topMargin: Theme.spacing
+                            spacing: Theme.spacing
+
+                            Rectangle {
                                 Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                spacing: 2
+                                implicitHeight: 1
+                                color: Theme.colors.border
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
                                 Label {
                                     Layout.fillWidth: true
-                                    text: parent.modelData.value
-                                    elide: Text.ElideRight
+                                    text: Theme.gameTypeName(gameBlock.modelData.gameType)
                                     color: Theme.colors.text
-                                    font.pixelSize: Theme.fonts.sizeLarge
                                     font.bold: true
+                                    elide: Text.ElideRight
                                 }
                                 Label {
-                                    Layout.fillWidth: true
-                                    text: parent.modelData.label
+                                    text: qsTr("%1/%2 won · %3 darts").arg(gameBlock.modelData.gamesWon)
+                                        .arg(gameBlock.modelData.gamesPlayed).arg(gameBlock.modelData.dartsThrown)
                                     color: Theme.colors.textMuted
                                     font.pixelSize: Theme.fonts.sizeSmall
-                                    elide: Text.ElideRight
                                 }
+                            }
+                            StatGrid {
+                                columns: statsCard.columns
+                                values: gameBlock.modelData.values
                             }
                         }
                     }

@@ -318,6 +318,13 @@ Eight games instead of X01 only, chosen by the user: **X01** (now with a free st
 - `GameController`: `startMatch(playerIds, gameType, options)` (old `startGame(...)` = X01), `rematch()`, properties `gameType`, `gameOptions`, `round`/`roundLimit`, `targetText`, `turnNote`, `cricketMarks`, `lastLegDrawn`; players carry `scoreText`, `detail`, `out`. The leg winner comes from the game (it isn't always the thrower).
 - QML: `GameOptionsEditor` (replaces `MatchConfigEditor`, also used for the X01 defaults in Settings), `CricketBoard`, game texts in `Theme` (`gameTypeName`, `gameRules`, `gameDescription`, `defaultGameOptions`).
 
+
+### Per-game statistics (done 2026-12-22)
+
+- [x] `storage/GameStatistics`: figures per game type, computed by replaying every saved game through its rules (`createGame` + the stored throws, legs and turns exactly as played, busts count 0). Works for games saved before this existed -- nothing new is stored. A game whose throws don't fit the replay counts as played (and its darts), but adds no replay-based figures. Killer isn't replayed (its numbers are random and not stored): doubles hit rate from the darts alone.
+- [x] Figures: **X01** 3-dart average, first 9 average, checkout rate, highest checkout, best leg (darts), 180s / 140+ / 100+. **Cricket** marks per round, best round, 5+ mark rounds, legs won. **Around the Clock** hit rate, best leg, darts per leg won, legs won. **Shanghai** points per round, best round, best game, Shanghais. **Elimination** 3-dart average and highest turn (own points; a bust counts 0, knock-backs by others don't count). **Highscore** points per round, best round, best game, 180s. **Killer** doubles hit. **Splitscore** hit rate, best and average score, times halved.
+- [x] Statistics page: per player games won, win rate, darts thrown, most played game, then one block per game type played
+- [x] `tests/test_game_statistics.cpp`: every game type, busts, only the requested type, a broken game, round trip through the database
 ---
 
 ## Notes

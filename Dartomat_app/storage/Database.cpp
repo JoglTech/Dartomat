@@ -451,6 +451,27 @@ std::optional<GameResult> Database::getGameDetails(int gameId) const
     return result;
 }
 
+std::vector<GameResult> Database::getPlayerGames(int playerId) const
+{
+    std::vector<int> gameIds;
+    QSqlQuery query(mDb);
+    query.prepare(QStringLiteral("SELECT DISTINCT game_id FROM game_players WHERE player_id = ? ORDER BY game_id"));
+    query.addBindValue(playerId);
+    if (query.exec()) {
+        while (query.next()) {
+            gameIds.push_back(query.value(0).toInt());
+        }
+    }
+
+    std::vector<GameResult> games;
+    for (const int gameId : gameIds) {
+        if (auto game = getGameDetails(gameId)) {
+            games.push_back(std::move(*game));
+        }
+    }
+    return games;
+}
+
 PlayerStatistics Database::getPlayerStatistics(int playerId) const
 {
     PlayerStatistics stats;

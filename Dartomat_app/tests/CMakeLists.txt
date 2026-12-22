@@ -16,6 +16,10 @@ add_executable(test_storage test_storage.cpp)
 target_link_libraries(test_storage PRIVATE DartomatStorage Qt6::Core)
 add_test(NAME test_storage COMMAND test_storage)
 
+add_executable(test_game_statistics test_game_statistics.cpp)
+target_link_libraries(test_game_statistics PRIVATE DartomatStorage Qt6::Core)
+add_test(NAME test_game_statistics COMMAND test_game_statistics)
+
 # GameController is compiled straight into this test (the app itself is an
 # executable, not a library). Qml is needed for QJSEngine/QQmlEngine used
 # by its QML singleton factory, not for running any QML.
