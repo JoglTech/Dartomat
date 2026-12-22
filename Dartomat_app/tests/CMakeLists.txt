@@ -4,6 +4,10 @@ add_executable(test_game test_game.cpp)
 target_link_libraries(test_game PRIVATE DartomatCore)
 add_test(NAME test_game COMMAND test_game)
 
+add_executable(test_games test_games.cpp)
+target_link_libraries(test_games PRIVATE DartomatCore)
+add_test(NAME test_games COMMAND test_games)
+
 add_executable(test_scoring test_scoring.cpp)
 target_link_libraries(test_scoring PRIVATE DartomatCore)
 add_test(NAME test_scoring COMMAND test_scoring)
@@ -41,3 +45,14 @@ add_executable(test_end_to_end
 set_target_properties(test_end_to_end PROPERTIES AUTOMOC ON)
 target_link_libraries(test_end_to_end PRIVATE DartomatDevice DartomatStorage Qt6::Core Qt6::Qml)
 add_test(NAME test_end_to_end COMMAND test_end_to_end)
+
+# The detection inside the app, fed with a recording made from the
+# detection's test pictures.
+if(DARTOMAT_WITH_LOCAL_DETECTION)
+    add_executable(test_local_detection test_local_detection.cpp TestWait.h)
+    target_link_libraries(test_local_detection PRIVATE DartomatDevice Qt6::Core)
+    target_compile_definitions(test_local_detection PRIVATE
+        DARTOMAT_TEST_PICTURES="${CMAKE_SOURCE_DIR}/Dartomat_detection/tests/data/darts"
+    )
+    add_test(NAME test_local_detection COMMAND test_local_detection)
+endif()

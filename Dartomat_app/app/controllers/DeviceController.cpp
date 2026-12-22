@@ -1,7 +1,13 @@
 #include "app/controllers/DeviceController.h"
 
+#include <memory>
+
+#include <QCoreApplication>
 #include <QJSEngine>
+#include <QPermissions>
 #include <QQmlEngine>
+#include <QStandardPaths>
+#include <QThread>
 #include <QVariantMap>
 
 #include "app/controllers/SettingsController.h"
@@ -14,11 +20,17 @@ DeviceController *DeviceController::sInstance = nullptr;
 DeviceController::DeviceController(SettingsController *settings, QObject *parent)
     : QObject(parent)
     , mSimulator(new device::SimulatedBoard)
+#ifdef DARTOMAT_WITH_LOCAL_DETECTION
+    , mLocalDetection(new device::LocalDetection)
+    , mDeviceManager({ new device::BluetoothManager, mSimulator, mLocalDetection })
+#else
     , mDeviceManager({ new device::BluetoothManager, mSimulator })
+#endif
     , mSettings(settings)
     , mScanning(false)
     , mAutoConnectPending(false)
     , mBatteryPercent(-1)
+    , mFindingLocalCameras(false)
 {
     connect(&mDeviceManager, &device::DeviceManager::deviceFound, this, &DeviceController::onDeviceFound);
     connect(&mDeviceManager, &device::DeviceManager::scanFinished, this, &DeviceController::onScanFinished);
@@ -49,6 +61,14 @@ DeviceController::DeviceController(SettingsController *settings, QObject *parent
         });
     }
     connect(&mDeviceManager, &device::DeviceManager::takeoutReceived, this, &DeviceController::takeoutReceived);
+
+    applyLocalDetectionSettings();
+    if (mSettings) {
+        connect(mSettings, &SettingsController::localCameraIdsChanged, this,
+                &DeviceController::applyLocalDetectionSettings);
+        connect(mSettings, &SettingsController::localReplayFolderChanged, this,
+                &DeviceController::applyLocalDetectionSettings);
+    }
 }
 
 DeviceController::~DeviceController()
@@ -127,6 +147,80 @@ bool DeviceController::isSimulatorConnected() const
 {
     return mDeviceManager.getConnectionState() == device::DeviceConnectionState::Connected
         && device::SimulatedBoard::isSimulator(mDeviceManager.getCurrentDevice());
+}
+
+bool DeviceController::isLocalDetectionSupported() const
+{
+#ifdef DARTOMAT_WITH_LOCAL_DETECTION
+    return true;
+#else
+    return false;
+#endif
+}
+
+QVariantList DeviceController::getLocalCameras() const
+{
+    return mLocalCameras;
+}
+
+bool DeviceController::isFindingLocalCameras() const
+{
+    return mFindingLocalCameras;
+}
+
+void DeviceController::findLocalCameras()
+{
+#ifdef DARTOMAT_WITH_LOCAL_DETECTION
+    if (mFindingLocalCameras) {
+        return;
+    }
+    // macOS asks the user before an app may open a camera.
+    const QCameraPermission permission;
+    const Qt::PermissionStatus status = qApp->checkPermission(permission);
+    if (status == Qt::PermissionStatus::Undetermined) {
+        qApp->requestPermission(permission, this, [this](const QPermission &answer) {
+            if (answer.status() == Qt::PermissionStatus::Granted) {
+                findLocalCameras();
+            } else {
+                setLastError(tr("Camera permission denied"));
+            }
+        });
+        return;
+    }
+    if (status == Qt::PermissionStatus::Denied) {
+        setLastError(tr("Camera permission denied -- allow it in the system settings"));
+        return;
+    }
+
+    mFindingLocalCameras = true;
+    emit localCamerasChanged();
+    auto found = std::make_shared<QList<device::LocalDetection::Camera>>();
+    QThread *thread = QThread::create([found] { *found = device::LocalDetection::findCameras(); });
+    connect(thread, &QThread::finished, this, [this, found, thread] {
+        thread->deleteLater();
+        mLocalCameras.clear();
+        for (const device::LocalDetection::Camera &camera : std::as_const(*found)) {
+            mLocalCameras.append(QVariantMap {
+                { QStringLiteral("id"), camera.id },
+                { QStringLiteral("name"), camera.name },
+            });
+        }
+        mFindingLocalCameras = false;
+        emit localCamerasChanged();
+    });
+    thread->start();
+#endif
+}
+
+void DeviceController::applyLocalDetectionSettings()
+{
+#ifdef DARTOMAT_WITH_LOCAL_DETECTION
+    mLocalDetection->setDataFolder(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+    if (mSettings) {
+        mLocalDetection->setCameras(mSettings->getLocalCameraIds());
+        mLocalDetection->setReplayFolder(mSettings->getLocalReplayFolder());
+    }
+#endif
 }
 
 void DeviceController::simulateHit(int sector, int ring)

@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "core/game/Dart.h"
-#include "core/game/GameEngine.h"
+#include "core/game/Game.h"
 #include "core/game/GameState.h"
 
 namespace dartomat::storage {
@@ -66,6 +66,11 @@ struct GameSummary
 
 struct PlayerStatistics
 {
+    // Every game type.
+    int gamesPlayed = 0;
+    int gamesWon = 0;
+
+    // X01 games only.
     int totalThrows = 0;
     int totalPoints = 0;
     double threeDartAverage = 0.0; // 0 if totalThrows == 0

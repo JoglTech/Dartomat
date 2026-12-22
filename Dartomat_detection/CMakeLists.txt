@@ -78,6 +78,12 @@ target_link_libraries(DartomatDetectionConfig PUBLIC
     Qt6::Core
 )
 
+# The rest is for the detection as its own program (the Pi). An app built
+# with DARTOMAT_WITH_LOCAL_DETECTION only needs the libraries above.
+if(NOT DARTOMAT_BUILD_DETECTION)
+    return()
+endif()
+
 # What the command-line programs share: finding the configuration, console
 # input, stopping on Ctrl+C.
 add_library(DartomatDetectionHost STATIC

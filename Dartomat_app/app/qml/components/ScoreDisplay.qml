@@ -10,6 +10,11 @@ Rectangle {
 
     property string playerName
     property int score
+    // How the game shows the score ("Bull", "3/7"...); empty = the number.
+    property string scoreText
+    // A note on the player ("Not in yet") and what to aim at ("D17").
+    property string detail
+    property string target
     // [{ sector, ring, points }] -- at most 3
     property var darts: []
     property bool compact: false
@@ -53,11 +58,26 @@ Rectangle {
             }
             Label {
                 Layout.fillWidth: true
-                text: root.score
+                text: root.scoreText !== "" ? root.scoreText : root.score
                 color: Theme.colors.text
                 font.pixelSize: root.compact ? 44 : Theme.fonts.sizeHuge
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 20
                 font.bold: true
                 font.features: { "tnum": 1 }
+                horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignHCenter
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: text !== ""
+                // The target only if the score doesn't already say it (Around the Clock).
+                text: [root.target !== "" && root.target !== root.scoreText ? qsTr("Target: %1").arg(root.target) : "",
+                       root.detail]
+                    .filter((part) => part !== "").join(" · ")
+                color: Theme.colors.primary
+                font.pixelSize: root.compact ? Theme.fonts.sizeSmall : Theme.fonts.sizeMedium
+                font.bold: true
+                elide: Text.ElideRight
                 horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignHCenter
             }
         }

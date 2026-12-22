@@ -24,6 +24,9 @@ int main(int argc, char *argv[])
     app.setApplicationVersion(DARTOMAT_VERSION);
     // Window/taskbar icon on Windows and Linux; macOS takes the bundle's .icns.
     app.setWindowIcon(QIcon(":/icons/dartomat-256.png"));
+    // Linux: ties the windows to app/linux/org.dartomat.app.desktop, so the
+    // desktop shows that entry's name and icon for them.
+    app.setDesktopFileName("org.dartomat.app");
 
     // Basic is the one Qt Quick Controls style that fully follows the
     // app's own palette (Main.qml), so light/dark theming works the same

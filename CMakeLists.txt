@@ -22,6 +22,13 @@ endif()
 option(DARTOMAT_BUILD_APP "Build the Dartomat app" ON)
 option(DARTOMAT_BUILD_DETECTION "Build the dart detection (Raspberry Pi)" OFF)
 option(DARTOMAT_BUILD_TESTS "Build the test suites" ON)
+# All-in-one mode: the app runs the detection itself with cameras on the same
+# computer (Mac, Windows, Linux). Needs OpenCV like the detection.
+option(DARTOMAT_WITH_LOCAL_DETECTION "Build the detection into the app" OFF)
+
+if(DARTOMAT_WITH_LOCAL_DETECTION AND (IOS OR ANDROID))
+    message(FATAL_ERROR "DARTOMAT_WITH_LOCAL_DETECTION is for Mac, Windows and Linux only")
+endif()
 
 if(DARTOMAT_BUILD_TESTS)
     enable_testing()
@@ -33,6 +40,8 @@ if(DARTOMAT_BUILD_APP)
     add_subdirectory(Dartomat_app)
 endif()
 
-if(DARTOMAT_BUILD_DETECTION)
+# The app only needs the detection's libraries; DARTOMAT_BUILD_DETECTION adds
+# its programs and tests.
+if(DARTOMAT_BUILD_DETECTION OR (DARTOMAT_BUILD_APP AND DARTOMAT_WITH_LOCAL_DETECTION))
     add_subdirectory(Dartomat_detection)
 endif()

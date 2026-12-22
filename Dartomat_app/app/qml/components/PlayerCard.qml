@@ -10,6 +10,10 @@ Rectangle {
 
     property string name
     property int score
+    property string scoreText
+    property string detail
+    // Out of the leg (Killer): shown faded.
+    property bool out: false
     property int legsWon
     property int setsWon
     property bool showSets: false
@@ -26,6 +30,9 @@ Rectangle {
     readonly property string standing: showSets
         ? qsTr("Sets %1 · Legs %2").arg(setsWon).arg(legsWon)
         : qsTr("Legs %1").arg(legsWon)
+    readonly property string shownScore: scoreText !== "" ? scoreText : String(score)
+
+    opacity: out ? 0.45 : 1
 
     // Wide: name + standing on the left, score on the right.
     RowLayout {
@@ -47,13 +54,15 @@ Rectangle {
                 elide: Text.ElideRight
             }
             Label {
-                text: root.standing
+                Layout.fillWidth: true
+                text: root.detail !== "" ? root.detail + " · " + root.standing : root.standing
                 color: Theme.colors.textMuted
                 font.pixelSize: Theme.fonts.sizeSmall
+                elide: Text.ElideRight
             }
         }
         Label {
-            text: root.score
+            text: root.shownScore
             color: Theme.colors.text
             font.pixelSize: Theme.fonts.sizeXLarge
             font.bold: true
@@ -79,7 +88,7 @@ Rectangle {
         Label {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
-            text: root.score
+            text: root.shownScore
             color: Theme.colors.text
             font.pixelSize: Theme.fonts.sizeLarge
             font.bold: true
@@ -88,7 +97,9 @@ Rectangle {
         Label {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
-            text: root.showSets ? qsTr("S%1 · L%2").arg(root.setsWon).arg(root.legsWon) : qsTr("L%1").arg(root.legsWon)
+            text: root.detail !== "" ? root.detail
+                : root.showSets ? qsTr("S%1 · L%2").arg(root.setsWon).arg(root.legsWon) : qsTr("L%1").arg(root.legsWon)
+            elide: Text.ElideRight
             color: Theme.colors.textMuted
             font.pixelSize: 11
         }

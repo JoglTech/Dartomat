@@ -180,16 +180,25 @@ Page {
                 Layout.preferredWidth: 1
                 title: qsTr("New game defaults")
 
-                MatchConfigEditor {
+                Label {
                     Layout.fillWidth: true
-                    startingScore: SettingsController.defaultStartingScore
-                    checkoutRule: SettingsController.defaultCheckoutRule
-                    legsToWinSet: SettingsController.defaultLegsToWinSet
-                    setsToWinMatch: SettingsController.defaultSetsToWinMatch
-                    onStartingScoreEdited: (value) => SettingsController.defaultStartingScore = value
-                    onCheckoutRuleEdited: (value) => SettingsController.defaultCheckoutRule = value
-                    onLegsToWinSetEdited: (value) => SettingsController.defaultLegsToWinSet = value
-                    onSetsToWinMatchEdited: (value) => SettingsController.defaultSetsToWinMatch = value
+                    text: qsTr("X01 starts with these. The other games remember the options they were last played with.")
+                    color: Theme.colors.textMuted
+                    font.pixelSize: Theme.fonts.sizeSmall
+                    wrapMode: Text.WordWrap
+                }
+
+                GameOptionsEditor {
+                    Layout.fillWidth: true
+                    gameType: GameController.GameType.X01
+                    options: Theme.defaultGameOptions(GameController.GameType.X01)
+                    onOptionsEdited: (options) => {
+                        SettingsController.defaultStartingScore = options.startingScore
+                        SettingsController.defaultCheckInRule = options.checkInRule
+                        SettingsController.defaultCheckoutRule = options.checkoutRule
+                        SettingsController.defaultLegsToWinSet = options.legsToWinSet
+                        SettingsController.defaultSetsToWinMatch = options.setsToWinMatch
+                    }
                 }
 
                 AppButton {
@@ -197,6 +206,94 @@ Page {
                     kind: AppButton.Flat
                     text: qsTr("Reset to defaults")
                     onClicked: SettingsController.resetToDefaults()
+                }
+            }
+
+            // --- Cameras on this computer (all-in-one mode) ----------------
+            SectionCard {
+                id: camerasCard
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignTop
+                Layout.preferredWidth: 1
+                Layout.columnSpan: grid.columns
+                visible: DeviceController.localDetectionSupported
+                title: qsTr("Cameras on this computer")
+
+                readonly property var chosen: SettingsController.localCameraIds
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Dartomat can detect the darts itself with 2 or 3 cameras connected to this computer. Choose them here, then search for boards and connect to “Cameras (local)”.")
+                    color: Theme.colors.textMuted
+                    font.pixelSize: Theme.fonts.sizeSmall
+                    wrapMode: Text.WordWrap
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    AppButton {
+                        text: qsTr("Find cameras")
+                        enabled: !DeviceController.findingLocalCameras
+                        onClicked: DeviceController.findLocalCameras()
+                    }
+                    BusyIndicator {
+                        visible: DeviceController.findingLocalCameras
+                        running: visible
+                        implicitWidth: 32
+                        implicitHeight: 32
+                    }
+                    Item {
+                        Layout.fillWidth: true
+                    }
+                }
+
+                Repeater {
+                    model: DeviceController.localCameras
+                    AppSwitch {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        text: modelData.name
+                        checked: camerasCard.chosen.indexOf(modelData.id) >= 0
+                        onToggled: {
+                            const ids = SettingsController.localCameraIds.filter(id => id !== modelData.id)
+                            if (checked)
+                                ids.push(modelData.id)
+                            SettingsController.localCameraIds = ids
+                        }
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: SettingsController.localReplayFolder.length === 0
+                    text: SettingsController.localCameraIds.length < 2
+                          ? qsTr("Choose at least 2 cameras.")
+                          : qsTr("%1 cameras chosen.").arg(SettingsController.localCameraIds.length)
+                    color: SettingsController.localCameraIds.length < 2 ? Theme.colors.warning : Theme.colors.textMuted
+                    font.pixelSize: Theme.fonts.sizeSmall
+                    wrapMode: Text.WordWrap
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    Layout.topMargin: Theme.spacing
+                    text: qsTr("For testing: play a recording instead (its folder)")
+                    color: Theme.colors.text
+                    wrapMode: Text.WordWrap
+                }
+                TextField {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Theme.touchTarget
+                    text: SettingsController.localReplayFolder
+                    placeholderText: qsTr("Empty: use the cameras")
+                    onEditingFinished: SettingsController.localReplayFolder = text.trim()
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Changes take effect at the next connect.")
+                    color: Theme.colors.textMuted
+                    font.pixelSize: Theme.fonts.sizeSmall
+                    wrapMode: Text.WordWrap
                 }
             }
 

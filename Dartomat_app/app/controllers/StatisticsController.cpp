@@ -4,6 +4,7 @@
 #include <QQmlEngine>
 #include <QString>
 
+#include "app/controllers/GameController.h"
 #include "core/game/Dart.h"
 #include "storage/Database.h"
 
@@ -11,12 +12,10 @@ namespace dartomat::app {
 
 namespace {
 
+// The game type and all its options, under the keys GameController uses.
 void putConfig(QVariantMap &map, const core::GameConfig &config)
 {
-    map.insert(QStringLiteral("startingScore"), config.startingScore);
-    map.insert(QStringLiteral("checkoutRule"), static_cast<int>(config.checkoutRule));
-    map.insert(QStringLiteral("legsToWinSet"), config.legsToWinSet);
-    map.insert(QStringLiteral("setsToWinMatch"), config.setsToWinMatch);
+    map.insert(GameController::configToMap(config));
 }
 
 } // namespace
@@ -80,6 +79,8 @@ QVariantMap StatisticsController::playerStatistics(int playerId) const
 {
     const storage::PlayerStatistics stats = mDatabase ? mDatabase->getPlayerStatistics(playerId) : storage::PlayerStatistics {};
     return QVariantMap {
+        { QStringLiteral("gamesPlayed"), stats.gamesPlayed },
+        { QStringLiteral("gamesWon"), stats.gamesWon },
         { QStringLiteral("totalThrows"), stats.totalThrows },
         { QStringLiteral("totalPoints"), stats.totalPoints },
         { QStringLiteral("threeDartAverage"), stats.threeDartAverage },

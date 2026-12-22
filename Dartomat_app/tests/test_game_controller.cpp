@@ -248,6 +248,157 @@ void testAbandonDiscards()
     expect(f.db.getGameHistory().empty(), "abandoned matches are never saved");
 }
 
+constexpr int kMiss = static_cast<int>(GameController::Ring::Miss);
+constexpr int kOuterBull = static_cast<int>(GameController::Ring::OuterBull);
+constexpr int kInnerBull = static_cast<int>(GameController::Ring::InnerBull);
+
+int typeOf(GameController::GameType type)
+{
+    return static_cast<int>(type);
+}
+
+void testStartMatchValidation()
+{
+    Fixture f;
+    GameController controller(&f.db);
+
+    expect(!controller.startMatch({ f.alice }, 99, {}), "an unknown game type is rejected");
+    expect(!controller.startMatch({ f.alice }, typeOf(GameController::GameType::Killer), {}),
+           "Killer with one player is rejected");
+    expect(!controller.startMatch({ f.alice, f.bob }, typeOf(GameController::GameType::Killer), { { "lives", 0 } }),
+           "zero lives are rejected");
+    expect(!controller.startMatch({ f.alice }, typeOf(GameController::GameType::X01), { { "checkInRule", 3 } }),
+           "an unknown check-in rule is rejected");
+    expect(!controller.startMatch({ f.alice }, typeOf(GameController::GameType::Cricket), { { "cricketMode", "x" } }),
+           "a non-number option is rejected");
+    expect(controller.getState() == GameController::GameState::NotStarted, "rejected starts change nothing");
+
+    expect(controller.startMatch({ f.alice, f.bob }, typeOf(GameController::GameType::Killer), { { "lives", 5 } }),
+           "Killer with two players starts");
+    expect(controller.getGameType() == GameController::GameType::Killer && controller.getGameName() == "Killer",
+           "game type and name are exposed");
+    const QVariantMap options = controller.getGameOptions();
+    expect(options.value("lives").toInt() == 5 && options.value("legsToWinSet").toInt() == 1,
+           "the options come back, with one leg by default");
+    expect(controller.getPlayers()[0].toMap().value("scoreText").toString() == QString::fromUtf8("\u2665 5"),
+           "Killer shows the lives");
+    expect(controller.getPlayers()[0].toMap().value("detail").toString().startsWith("Number "),
+           "Killer shows the number");
+
+    expect(controller.startMatch({ f.alice }, typeOf(GameController::GameType::X01),
+                                 { { "startingScore", 170 }, { "checkInRule", 1 } }),
+           "X01 with double in starts");
+    expect(controller.getGameName() == "170" && controller.getCheckInRule() == GameController::CheckInRule::DoubleIn,
+           "X01 is named after its starting score");
+    expect(controller.getTargetText() == "Double in", "the target tells to double in");
+    expect(controller.getPlayers()[0].toMap().value("detail").toString() == "Not in yet", "not in yet");
+}
+
+void testCricketThroughController()
+{
+    Fixture f;
+    GameController controller(&f.db);
+    controller.startMatch({ f.alice, f.bob }, typeOf(GameController::GameType::Cricket), {});
+    expect(controller.getCricketMarks().size() == 2, "one marks row per player");
+
+    controller.recordHit(20, kTreble);
+    controller.recordHit(20, kDouble);
+    QVariantMap alice = controller.getCricketMarks()[0].toMap();
+    expect(alice.value("marks").toList()[5].toInt() == 3 && alice.value("points").toInt() == 40,
+           "marks and points per player");
+    controller.recordHit(25, kOuterBull);
+    alice = controller.getCricketMarks()[0].toMap();
+    expect(alice.value("marks").toList()[6].toInt() == 1, "the outer bull is one bull mark");
+    controller.nextTurn();
+    controller.recordHit(20, kTreble);
+    expect(controller.getCricketDeadTargets()[5].toBool(), "the 20 is dead once both closed it");
+
+    controller.startGame({ f.alice }, 501, kDoubleOut, 1, 1);
+    expect(controller.getCricketMarks().isEmpty(), "no marks outside cricket");
+}
+
+void testRoundGameEndsOnNextTurnAndSaves()
+{
+    Fixture f;
+    GameController controller(&f.db);
+    int drawn = 0;
+    int matchWonBy = -1;
+    QObject::connect(&controller, &GameController::legDrawn, [&] { ++drawn; });
+    QObject::connect(&controller, &GameController::matchWon, [&](int index) { matchWonBy = index; });
+
+    controller.startMatch({ f.alice, f.bob }, typeOf(GameController::GameType::Highscore), { { "rounds", 1 } });
+    expect(controller.getRoundLimit() == 1 && controller.getRound() == 1, "round 1 of 1");
+    controller.recordHit(20, kSingle);
+    controller.nextTurn();
+    controller.recordHit(20, kSingle);
+    controller.nextTurn(); // fills Bob's turn with misses: the last one ends the leg
+    expect(controller.getState() == GameController::GameState::LegFinished && controller.isLastLegDrawn(),
+           "20 against 20 is a drawn leg");
+    expect(drawn == 1, "legDrawn is emitted");
+    expect(controller.getLastLegWinnerIndex() == -1, "a draw has no winner");
+
+    controller.startNextLeg();
+    expect(controller.getCurrentPlayerIndex() == 1, "Bob starts the replayed leg");
+    controller.recordHit(20, kTreble); // Bob 60
+    controller.nextTurn();
+    controller.recordHit(1, kSingle); // Alice 1 -- Bob wins although Alice threw last
+    controller.nextTurn();
+    expect(matchWonBy == 1 && controller.isAwaitingConfirmation(), "the match is won by Bob, not the thrower");
+
+    expect(controller.confirmMatchResult(), "the match is saved");
+    const auto history = f.db.getGameHistory();
+    expect(history.size() == 1 && history[0].config.type == core::GameType::Highscore && history[0].config.rounds == 1,
+           "the saved game keeps its type and options");
+    expect(history.size() == 1 && history[0].winnerPlayerId == f.bob, "Bob is saved as the winner");
+    const auto details = f.db.getGameDetails(history[0].id);
+    expect(details && details->throws.size() == 12, "all 12 darts (with the filled-in misses) are logged");
+    expect(f.db.getPlayerStatistics(f.bob).totalThrows == 0, "non-X01 darts don't count for the X01 average");
+}
+
+void testTurnNoteAndRematch()
+{
+    Fixture f;
+    GameController controller(&f.db);
+    controller.startMatch({ f.alice, f.bob }, typeOf(GameController::GameType::Splitscore), {});
+    expect(controller.getTargetText() == "15", "Splitscore starts on the 15");
+    controller.recordHit(0, kMiss);
+    controller.recordHit(0, kMiss);
+    controller.recordHit(0, kMiss);
+    expect(controller.getTurnNote() == "HALVED", "the turn note shows the halving");
+    expect(controller.getPlayers()[0].toMap().value("score").toInt() == 20, "40 halved to 20");
+    controller.undoLastThrow();
+    expect(controller.getPlayers()[0].toMap().value("score").toInt() == 40 && controller.getTurnNote().isEmpty(),
+           "undo takes the halving back");
+
+    controller.startMatch({ f.bob, f.alice }, typeOf(GameController::GameType::AroundTheClock),
+                          { { "aroundTheClockMode", 2 }, { "aroundTheClockBull", false }, { "legsToWinSet", 2 } });
+    controller.recordHit(1, kSingle);
+    expect(controller.rematch(), "rematch starts the same game again");
+    const QVariantMap options = controller.getGameOptions();
+    expect(controller.getGameType() == GameController::GameType::AroundTheClock
+               && options.value("aroundTheClockMode").toInt() == 2 && !options.value("aroundTheClockBull").toBool()
+               && options.value("legsToWinSet").toInt() == 2,
+           "rematch keeps the game and its options");
+    expect(controller.getPlayers()[0].toMap().value("name").toString() == "Bob", "rematch keeps the order");
+    expect(controller.getPlayers()[0].toMap().value("scoreText").toString() == "1", "and starts over");
+}
+
+void testShanghaiWinThroughController()
+{
+    Fixture f;
+    const int carol = f.db.addPlayer("Carol");
+    GameController controller(&f.db);
+    controller.startMatch({ f.alice, f.bob, carol }, typeOf(GameController::GameType::Shanghai), {});
+    controller.recordHit(1, kSingle);
+    controller.recordHit(1, kDouble);
+    controller.recordHit(1, kTreble);
+    expect(controller.getState() == GameController::GameState::MatchFinished, "a Shanghai ends the match");
+    expect(controller.getTurnNote() == "SHANGHAI!", "and says so");
+    expect(controller.getLastLegWinnerIndex() == 0, "Alice wins");
+    controller.recordHit(25, kInnerBull);
+    expect(controller.getCurrentTurnDarts().size() == 3, "no darts after the match is over");
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -261,6 +412,11 @@ int main(int argc, char *argv[])
     testConfirmThenSave();
     testMultiLegLogSurvivesLegReset();
     testAbandonDiscards();
+    testStartMatchValidation();
+    testCricketThroughController();
+    testRoundGameEndsOnNextTurnAndSaves();
+    testTurnNoteAndRematch();
+    testShanghaiWinThroughController();
 
     if (gFailures > 0) {
         std::cerr << gFailures << " test(s) failed.\n";

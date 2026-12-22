@@ -13,6 +13,7 @@ struct CameraConfig
     std::string name;
     // On the Pi a /dev/v4l/by-path/... link, i.e. the USB port: identical
     // cameras can't be told apart any other way, and /dev/videoN may change.
+    // On macOS and Windows the camera's number in the system's list ("0").
     std::string path;
     bool enabled = true;
 };

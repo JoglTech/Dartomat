@@ -19,9 +19,32 @@ bool isValidRingValue(int ring)
     return ring >= static_cast<int>(core::Ring::Miss) && ring <= static_cast<int>(core::Ring::InnerBull);
 }
 
-bool isValidCheckoutRuleValue(int rule)
+// Reads options[key] into `value` if present; false if it isn't a number
+// in [min, max].
+bool readInt(const QVariantMap &options, const char *key, int min, int max, int &value)
 {
-    return rule >= static_cast<int>(core::CheckoutRule::StraightOut) && rule <= static_cast<int>(core::CheckoutRule::MasterOut);
+    const QString name = QString::fromLatin1(key);
+    if (!options.contains(name)) {
+        return true;
+    }
+    bool ok = false;
+    const int read = options.value(name).toInt(&ok);
+    if (!ok || read < min || read > max) {
+        return false;
+    }
+    value = read;
+    return true;
+}
+
+template <typename Enum>
+bool readEnum(const QVariantMap &options, const char *key, Enum last, Enum &value)
+{
+    int number = static_cast<int>(value);
+    if (!readInt(options, key, 0, static_cast<int>(last), number)) {
+        return false;
+    }
+    value = static_cast<Enum>(number);
+    return true;
 }
 
 } // namespace
@@ -31,7 +54,7 @@ GameController *GameController::sInstance = nullptr;
 GameController::GameController(storage::Database *database, QObject *parent)
     : QObject(parent)
     , mDatabase(database)
-    , mLastLegWinnerIndex(-1)
+    , mGame(core::createGame(core::GameType::X01))
     , mMatchConfirmed(false)
 {
 }
@@ -55,31 +78,103 @@ GameController *GameController::create(QQmlEngine *, QJSEngine *)
     return sInstance;
 }
 
+QVariantMap GameController::configToMap(const core::GameConfig &config)
+{
+    return QVariantMap {
+        { QStringLiteral("gameType"), static_cast<int>(config.type) },
+        { QStringLiteral("legsToWinSet"), config.legsToWinSet },
+        { QStringLiteral("setsToWinMatch"), config.setsToWinMatch },
+        { QStringLiteral("startingScore"), config.startingScore },
+        { QStringLiteral("checkInRule"), static_cast<int>(config.checkInRule) },
+        { QStringLiteral("checkoutRule"), static_cast<int>(config.checkoutRule) },
+        { QStringLiteral("cricketMode"), static_cast<int>(config.cricketMode) },
+        { QStringLiteral("aroundTheClockMode"), static_cast<int>(config.aroundTheClockMode) },
+        { QStringLiteral("aroundTheClockBull"), config.aroundTheClockBull },
+        { QStringLiteral("rounds"), config.rounds },
+        { QStringLiteral("targetScore"), config.targetScore },
+        { QStringLiteral("lives"), config.lives },
+    };
+}
+
+bool GameController::configFromMap(int gameType, const QVariantMap &options, core::GameConfig &config)
+{
+    if (!core::isValidGameType(gameType)) {
+        return false;
+    }
+    core::GameConfig read;
+    read.type = static_cast<core::GameType>(gameType);
+    read.legsToWinSet = 1;
+    read.setsToWinMatch = 1;
+    if (read.type == core::GameType::Elimination) {
+        read.checkoutRule = core::CheckoutRule::StraightOut;
+    }
+
+    const bool ok = readInt(options, "legsToWinSet", 1, 21, read.legsToWinSet)
+        && readInt(options, "setsToWinMatch", 1, 13, read.setsToWinMatch)
+        && readInt(options, "startingScore", 2, 9999, read.startingScore)
+        && readEnum(options, "checkInRule", core::CheckInRule::MasterIn, read.checkInRule)
+        && readEnum(options, "checkoutRule", core::CheckoutRule::MasterOut, read.checkoutRule)
+        && readEnum(options, "cricketMode", core::CricketMode::NoScore, read.cricketMode)
+        && readEnum(options, "aroundTheClockMode", core::AroundTheClockMode::Trebles, read.aroundTheClockMode)
+        && readInt(options, "rounds", 0, 99, read.rounds)
+        && readInt(options, "targetScore", 2, 9999, read.targetScore)
+        && readInt(options, "lives", 1, 9, read.lives);
+    if (!ok) {
+        return false;
+    }
+    if (options.contains(QStringLiteral("aroundTheClockBull"))) {
+        read.aroundTheClockBull = options.value(QStringLiteral("aroundTheClockBull")).toBool();
+    }
+    config = read;
+    return true;
+}
+
 GameController::GameState GameController::getState() const
 {
-    return static_cast<GameState>(mEngine.getState());
+    return static_cast<GameState>(mGame->getState());
+}
+
+GameController::GameType GameController::getGameType() const
+{
+    return static_cast<GameType>(mGame->getType());
+}
+
+QString GameController::getGameName() const
+{
+    if (mGame->getType() == core::GameType::X01) {
+        return QString::number(mGame->getConfig().startingScore);
+    }
+    return QString::fromStdString(core::gameName(mGame->getType()));
+}
+
+QVariantMap GameController::getGameOptions() const
+{
+    return configToMap(mGame->getConfig());
 }
 
 bool GameController::isAwaitingConfirmation() const
 {
-    return mEngine.getState() == core::GameState::MatchFinished && !mMatchConfirmed;
+    return mGame->getState() == core::GameState::MatchFinished && !mMatchConfirmed;
 }
 
 QVariantList GameController::getPlayers() const
 {
     QVariantList players;
-    const auto &enginePlayers = mEngine.getPlayers();
-    const bool inProgress = mEngine.getState() == core::GameState::InProgress;
+    const auto &gamePlayers = mGame->getPlayers();
+    const bool inProgress = mGame->getState() == core::GameState::InProgress;
 
-    for (std::size_t i = 0; i < enginePlayers.size(); ++i) {
+    for (std::size_t i = 0; i < gamePlayers.size(); ++i) {
         const int index = static_cast<int>(i);
         players.append(QVariantMap {
             { QStringLiteral("storageId"), i < mStoragePlayerIds.size() ? mStoragePlayerIds[i] : -1 },
-            { QStringLiteral("name"), QString::fromStdString(enginePlayers[i].getName()) },
-            { QStringLiteral("score"), enginePlayers[i].getScore() },
-            { QStringLiteral("legsWon"), mEngine.getLegsWon(index) },
-            { QStringLiteral("setsWon"), mEngine.getSetsWon(index) },
-            { QStringLiteral("isCurrent"), inProgress && index == mEngine.getCurrentPlayerIndex() },
+            { QStringLiteral("name"), QString::fromStdString(gamePlayers[i].getName()) },
+            { QStringLiteral("score"), gamePlayers[i].getScore() },
+            { QStringLiteral("scoreText"), QString::fromStdString(mGame->getScoreText(index)) },
+            { QStringLiteral("detail"), QString::fromStdString(mGame->getPlayerDetail(index)) },
+            { QStringLiteral("out"), mGame->isPlayerOut(index) },
+            { QStringLiteral("legsWon"), mGame->getLegsWon(index) },
+            { QStringLiteral("setsWon"), mGame->getSetsWon(index) },
+            { QStringLiteral("isCurrent"), inProgress && index == mGame->getCurrentPlayerIndex() },
         });
     }
     return players;
@@ -87,36 +182,31 @@ QVariantList GameController::getPlayers() const
 
 int GameController::getCurrentPlayerIndex() const
 {
-    return mEngine.getCurrentPlayerIndex();
+    return mGame->getCurrentPlayerIndex();
 }
 
 int GameController::getDartsThrownInTurn() const
 {
-    return mEngine.getDartsThrownInCurrentTurn();
+    return mGame->getDartsThrownInCurrentTurn();
 }
 
 bool GameController::isTurnComplete() const
 {
-    return mEngine.getState() == core::GameState::InProgress && mEngine.isTurnComplete();
+    return mGame->getState() == core::GameState::InProgress && mGame->isTurnComplete();
 }
 
 bool GameController::isTurnBust() const
 {
-    return isTurnComplete() && mEngine.isTurnBust();
+    return isTurnComplete() && mGame->isTurnBust();
 }
 
 QVariantList GameController::getCurrentTurnDarts() const
 {
     QVariantList darts;
-    const auto &players = mEngine.getPlayers();
-    if (players.empty()) {
+    if (mGame->getPlayers().empty()) {
         return darts;
     }
-
-    const auto &legThrows = players[mEngine.getCurrentPlayerIndex()].getCurrentLegThrows();
-    const std::size_t count = std::min<std::size_t>(mEngine.getDartsThrownInCurrentTurn(), legThrows.size());
-    for (std::size_t i = legThrows.size() - count; i < legThrows.size(); ++i) {
-        const core::Dart &dart = legThrows[i];
+    for (const core::Dart &dart : mGame->getCurrentTurnDarts()) {
         darts.append(QVariantMap {
             { QStringLiteral("sector"), dart.getSector() },
             { QStringLiteral("ring"), static_cast<int>(dart.getRing()) },
@@ -128,49 +218,115 @@ QVariantList GameController::getCurrentTurnDarts() const
 
 int GameController::getLastLegWinnerIndex() const
 {
-    return mLastLegWinnerIndex;
+    return mGame->getLastLegWinnerIndex();
+}
+
+bool GameController::isLastLegDrawn() const
+{
+    return mGame->isLastLegDrawn();
+}
+
+int GameController::getRound() const
+{
+    return mGame->getRound();
+}
+
+int GameController::getRoundLimit() const
+{
+    return mGame->getRoundLimit();
+}
+
+QString GameController::getTargetText() const
+{
+    if (mGame->getState() != core::GameState::InProgress) {
+        return {};
+    }
+    return QString::fromStdString(mGame->getTargetText());
+}
+
+QString GameController::getTurnNote() const
+{
+    return QString::fromStdString(mGame->getTurnNote());
+}
+
+QVariantList GameController::getCricketMarks() const
+{
+    QVariantList rows;
+    const auto *cricket = dynamic_cast<const core::CricketGame *>(mGame.get());
+    if (!cricket) {
+        return rows;
+    }
+    for (std::size_t i = 0; i < mGame->getPlayers().size(); ++i) {
+        const int index = static_cast<int>(i);
+        QVariantList marks;
+        for (int target = 0; target < core::CricketRules::kTargets; ++target) {
+            marks.append(cricket->getMarks(index, target));
+        }
+        rows.append(QVariantMap {
+            { QStringLiteral("marks"), marks },
+            { QStringLiteral("points"), mGame->getPlayers()[i].getScore() },
+        });
+    }
+    return rows;
+}
+
+QVariantList GameController::getCricketDeadTargets() const
+{
+    QVariantList dead;
+    const auto *cricket = dynamic_cast<const core::CricketGame *>(mGame.get());
+    if (!cricket) {
+        return dead;
+    }
+    for (int target = 0; target < core::CricketRules::kTargets; ++target) {
+        dead.append(cricket->isTargetDead(target));
+    }
+    return dead;
 }
 
 int GameController::getCurrentSet() const
 {
-    return mEngine.getCurrentSetNumber();
+    return mGame->getCurrentSetNumber();
 }
 
 int GameController::getCurrentLeg() const
 {
-    return mEngine.getCurrentLegNumberInSet();
+    return mGame->getCurrentLegNumberInSet();
 }
 
 int GameController::getStartingScore() const
 {
-    return mEngine.getConfig().startingScore;
+    return mGame->getConfig().startingScore;
 }
 
 GameController::CheckoutRule GameController::getCheckoutRule() const
 {
-    return static_cast<CheckoutRule>(mEngine.getConfig().checkoutRule);
+    return static_cast<CheckoutRule>(mGame->getConfig().checkoutRule);
+}
+
+GameController::CheckInRule GameController::getCheckInRule() const
+{
+    return static_cast<CheckInRule>(mGame->getConfig().checkInRule);
 }
 
 int GameController::getLegsToWinSet() const
 {
-    return mEngine.getConfig().legsToWinSet;
+    return mGame->getConfig().legsToWinSet;
 }
 
 int GameController::getSetsToWinMatch() const
 {
-    return mEngine.getConfig().setsToWinMatch;
+    return mGame->getConfig().setsToWinMatch;
 }
 
 bool GameController::canUndo() const
 {
-    return !mMatchConfirmed && mEngine.canUndo();
+    return !mMatchConfirmed && mGame->canUndo();
 }
 
-bool GameController::startGame(const QVariantList &playerIds, int startingScore, int checkoutRule,
-                               int legsToWinSet, int setsToWinMatch)
+bool GameController::startMatch(const QVariantList &playerIds, int gameType, const QVariantMap &options)
 {
-    if (!mDatabase || playerIds.isEmpty() || startingScore < 2 || !isValidCheckoutRuleValue(checkoutRule)
-        || legsToWinSet < 1 || setsToWinMatch < 1) {
+    core::GameConfig config;
+    if (!mDatabase || playerIds.isEmpty() || !configFromMap(gameType, options, config)) {
         return false;
     }
 
@@ -192,16 +348,15 @@ bool GameController::startGame(const QVariantList &playerIds, int startingScore,
         names.push_back(stored->name);
     }
 
-    core::GameConfig config;
-    config.startingScore = startingScore;
-    config.checkoutRule = static_cast<core::CheckoutRule>(checkoutRule);
-    config.legsToWinSet = legsToWinSet;
-    config.setsToWinMatch = setsToWinMatch;
+    std::unique_ptr<core::Game> game = core::createGame(config.type);
+    game->startGame(names, config);
+    if (game->getState() != core::GameState::InProgress) {
+        return false; // too few players for this game
+    }
 
-    mEngine.startGame(names, config);
+    mGame = std::move(game);
     mStoragePlayerIds = std::move(storageIds);
     mMatchThrows.clear();
-    mLastLegWinnerIndex = -1;
     mMatchConfirmed = false;
 
     emit gameStarted(playerIds);
@@ -209,9 +364,33 @@ bool GameController::startGame(const QVariantList &playerIds, int startingScore,
     return true;
 }
 
+bool GameController::startGame(const QVariantList &playerIds, int startingScore, int checkoutRule,
+                               int legsToWinSet, int setsToWinMatch)
+{
+    return startMatch(playerIds, static_cast<int>(core::GameType::X01),
+                      QVariantMap {
+                          { QStringLiteral("startingScore"), startingScore },
+                          { QStringLiteral("checkoutRule"), checkoutRule },
+                          { QStringLiteral("legsToWinSet"), legsToWinSet },
+                          { QStringLiteral("setsToWinMatch"), setsToWinMatch },
+                      });
+}
+
+bool GameController::rematch()
+{
+    if (mStoragePlayerIds.empty()) {
+        return false;
+    }
+    QVariantList ids;
+    for (const int id : mStoragePlayerIds) {
+        ids.append(id);
+    }
+    return startMatch(ids, static_cast<int>(mGame->getType()), getGameOptions());
+}
+
 void GameController::recordHit(int sector, int ring)
 {
-    if (mEngine.getState() != core::GameState::InProgress) {
+    if (mGame->getState() != core::GameState::InProgress) {
         return;
     }
 
@@ -222,7 +401,7 @@ void GameController::recordHit(int sector, int ring)
         emit invalidHit(sector, ring);
         return;
     }
-    if (mEngine.isTurnComplete()) {
+    if (mGame->isTurnComplete()) {
         emit hitIgnoredTurnComplete();
         return;
     }
@@ -232,46 +411,48 @@ void GameController::recordHit(int sector, int ring)
 
 void GameController::recordDart(const core::Dart &dart)
 {
-    const int playerIndex = mEngine.getCurrentPlayerIndex();
-    const int scoreBefore = mEngine.getPlayers()[playerIndex].getScore();
+    const int playerIndex = mGame->getCurrentPlayerIndex();
+    const auto *x01 = dynamic_cast<const core::X01Game *>(mGame.get());
 
     storage::RecordedThrow recorded;
     recorded.playerId = mStoragePlayerIds[playerIndex];
-    recorded.setNumber = mEngine.getCurrentSetNumber();
-    recorded.legNumber = mEngine.getCurrentLegNumberInSet();
+    recorded.setNumber = mGame->getCurrentSetNumber();
+    recorded.legNumber = mGame->getCurrentLegNumberInSet();
     recorded.sector = dart.getSector();
     recorded.ring = dart.getRing();
-    recorded.isCheckoutAttempt = core::GameEngine::canFinishWithOneDart(scoreBefore, mEngine.getConfig().checkoutRule);
+    recorded.isCheckoutAttempt = x01 && x01->isCheckoutAttempt();
 
-    const core::ThrowOutcome outcome = mEngine.recordThrow(dart);
+    const core::ThrowOutcome outcome = mGame->recordThrow(dart);
     if (outcome == core::ThrowOutcome::Ignored) {
         return;
     }
 
-    recorded.isSuccessfulCheckout = outcome == core::ThrowOutcome::Checkout;
+    recorded.isSuccessfulCheckout = x01 && outcome == core::ThrowOutcome::Checkout;
     mMatchThrows.push_back(recorded);
-
-    if (outcome == core::ThrowOutcome::Checkout) {
-        mLastLegWinnerIndex = playerIndex;
-    }
 
     emit throwRecorded(playerIndex, dart.getSector(), static_cast<int>(dart.getRing()), dart.getPoints());
 
     if (outcome == core::ThrowOutcome::Bust) {
         emit bust(playerIndex);
     } else if (outcome == core::ThrowOutcome::Checkout) {
-        switch (mEngine.getState()) {
-        case core::GameState::LegFinished:
-            emit legWon(playerIndex);
-            break;
-        case core::GameState::SetFinished:
-            emit setWon(playerIndex);
-            break;
-        case core::GameState::MatchFinished:
-            emit matchWon(playerIndex);
-            break;
-        default:
-            break;
+        // The winner isn't always the thrower (round games, Killer).
+        const int winner = mGame->getLastLegWinnerIndex();
+        if (mGame->isLastLegDrawn()) {
+            emit legDrawn();
+        } else {
+            switch (mGame->getState()) {
+            case core::GameState::LegFinished:
+                emit legWon(winner);
+                break;
+            case core::GameState::SetFinished:
+                emit setWon(winner);
+                break;
+            case core::GameState::MatchFinished:
+                emit matchWon(winner);
+                break;
+            default:
+                break;
+            }
         }
     }
 
@@ -284,17 +465,10 @@ void GameController::undoLastThrow()
         return;
     }
 
-    mEngine.undoLastThrow();
-    // The engine's undo stack only covers the current leg, and every entry
+    mGame->undoLastThrow();
+    // The game's undo stack only covers the current leg, and every entry
     // in it has a matching entry at the end of the match log.
     mMatchThrows.pop_back();
-
-    // If the undone throw was the checkout, no leg has been won "just now"
-    // any more. (A still-finished state can't happen: the checkout dart is
-    // always the last thing recorded before a leg ends.)
-    if (mEngine.getState() == core::GameState::InProgress) {
-        mLastLegWinnerIndex = -1;
-    }
 
     emit throwUndone();
     emit gameChanged();
@@ -302,23 +476,25 @@ void GameController::undoLastThrow()
 
 void GameController::nextTurn()
 {
-    if (mEngine.getState() != core::GameState::InProgress) {
+    if (mGame->getState() != core::GameState::InProgress) {
         return;
     }
 
-    // A miss can never bust or check out, so this always ends with the
-    // turn complete after at most three darts.
-    for (int i = 0; i < kDartsPerTurn && !mEngine.isTurnComplete(); ++i) {
+    // Fill the turn up with misses, so every turn in the log has three
+    // darts. In round games the last miss of the last round can end the leg.
+    for (int i = 0; i < kDartsPerTurn && !mGame->isTurnComplete()
+         && mGame->getState() == core::GameState::InProgress;
+         ++i) {
         recordDart(core::Dart(0, core::Ring::Miss));
     }
 
-    mEngine.endTurn();
+    mGame->endTurn();
     emit gameChanged();
 }
 
 void GameController::handleBoardTakeout()
 {
-    if (mEngine.getDartsThrownInCurrentTurn() == 0) {
+    if (mGame->getDartsThrownInCurrentTurn() == 0) {
         return;
     }
     nextTurn();
@@ -326,13 +502,12 @@ void GameController::handleBoardTakeout()
 
 void GameController::startNextLeg()
 {
-    const core::GameState state = mEngine.getState();
+    const core::GameState state = mGame->getState();
     if (state != core::GameState::LegFinished && state != core::GameState::SetFinished) {
         return;
     }
 
-    mEngine.startNextLeg();
-    mLastLegWinnerIndex = -1;
+    mGame->startNextLeg();
     emit gameChanged();
 }
 
@@ -343,12 +518,12 @@ bool GameController::confirmMatchResult()
     }
 
     storage::GameResult result;
-    result.config = mEngine.getConfig();
+    result.config = mGame->getConfig();
     result.playerIds = mStoragePlayerIds;
     for (std::size_t i = 0; i < mStoragePlayerIds.size(); ++i) {
-        result.setsWonByPlayer.push_back(mEngine.getSetsWon(static_cast<int>(i)));
+        result.setsWonByPlayer.push_back(mGame->getSetsWon(static_cast<int>(i)));
     }
-    result.winnerPlayerId = mStoragePlayerIds[mLastLegWinnerIndex];
+    result.winnerPlayerId = mStoragePlayerIds[mGame->getLastLegWinnerIndex()];
     result.throws = mMatchThrows;
 
     const int gameId = mDatabase->saveCompletedGame(result);
@@ -365,10 +540,9 @@ bool GameController::confirmMatchResult()
 
 void GameController::abandonGame()
 {
-    mEngine = core::GameEngine();
+    mGame = core::createGame(core::GameType::X01);
     mStoragePlayerIds.clear();
     mMatchThrows.clear();
-    mLastLegWinnerIndex = -1;
     mMatchConfirmed = false;
     emit gameChanged();
 }

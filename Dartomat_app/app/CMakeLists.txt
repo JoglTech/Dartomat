@@ -5,12 +5,19 @@ qt_standard_project_setup(REQUIRES 6.5)
 qt_policy(SET QTP0004 NEW)
 
 # App icon. macOS: the .icns, copied into the bundle's Resources folder.
-# iOS: an asset catalog that Xcode compiles. Android: see android/res below.
+# iOS: an asset catalog that Xcode compiles. Windows: a resource file that
+# also carries the version details. Android: see android/res below.
+# Linux: installed next to the desktop entry (Packaging.cmake).
 if(IOS)
     set(DARTOMAT_APP_ICON ${CMAKE_CURRENT_SOURCE_DIR}/ios/Assets.xcassets)
 elseif(APPLE)
     set(DARTOMAT_APP_ICON ${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/dartomat.icns)
     set_source_files_properties(${DARTOMAT_APP_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+elseif(WIN32)
+    set(DARTOMAT_ICO ${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/dartomat.ico)
+    set(MACOSX_BUNDLE_COPYRIGHT "© 2026 Jakob Hinterleitner")
+    set(DARTOMAT_APP_ICON ${CMAKE_CURRENT_BINARY_DIR}/dartomat.rc)
+    configure_file(windows/dartomat.rc.in ${DARTOMAT_APP_ICON} @ONLY)
 endif()
 
 qt_add_executable(Dartomat
@@ -141,10 +148,15 @@ qt_add_qml_module(Dartomat
         qml/components/AppButton.qml
         qml/components/PageHeader.qml
         qml/components/SectionCard.qml
-        qml/components/MatchConfigEditor.qml
+        qml/components/GameOptionsEditor.qml
+        qml/components/CricketBoard.qml
         qml/components/AppSwitch.qml
         qml/components/BoardProblemBanner.qml
         qml/theme/Colors.qml
         qml/theme/Fonts.qml
         qml/theme/Theme.qml
 )
+
+# Installing and packaging for Windows and Linux (macOS, iOS and Android
+# have their own scripts in tools/).
+include(Packaging.cmake)

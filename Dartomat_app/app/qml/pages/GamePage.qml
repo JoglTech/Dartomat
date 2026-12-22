@@ -21,6 +21,25 @@ Page {
     readonly property var players: GameController.players
     readonly property var currentPlayer: players.length > 0 ? players[GameController.currentPlayerIndex] : null
     readonly property bool multipleSets: GameController.setsToWinMatch > 1
+    readonly property int gameType: GameController.gameType
+    readonly property bool isCricket: gameType === GameController.GameType.Cricket
+    // Games where the points of a turn matter; the others show the target
+    // in the turn's summary tile instead.
+    readonly property bool showsTurnTotal: gameType === GameController.GameType.X01
+        || gameType === GameController.GameType.Highscore || gameType === GameController.GameType.Elimination
+    // Cricket counts marks per turn (hits on 15-20 and the bull), not points.
+    readonly property int turnMarks: {
+        let marks = 0
+        for (const dart of GameController.currentTurnDarts) {
+            if (dart.ring === GameController.Ring.OuterBull)
+                marks += 1
+            else if (dart.ring === GameController.Ring.InnerBull)
+                marks += 2
+            else if (dart.sector >= 15 && dart.ring !== GameController.Ring.Miss)
+                marks += dart.ring // Single 1, Double 2, Treble 3
+        }
+        return marks
+    }
 
     // 0 = dartboard, 1 = keypad
     property int inputMode: 0
@@ -39,9 +58,7 @@ Page {
     }
 
     function rematch() {
-        const ids = players.map((player) => player.storageId)
-        GameController.startGame(ids, GameController.startingScore, GameController.checkoutRule,
-                                 GameController.legsToWinSet, GameController.setsToWinMatch)
+        GameController.rematch()
     }
 
     background: Rectangle {
@@ -49,14 +66,17 @@ Page {
     }
 
     header: PageHeader {
-        title: root.multipleSets
-            ? qsTr("Set %1 · Leg %2").arg(GameController.currentSet).arg(GameController.currentLeg)
-            : qsTr("Leg %1").arg(GameController.currentLeg)
-        subtitle: qsTr("%1 · %2 · First to %3 legs%4")
-            .arg(GameController.startingScore)
-            .arg(Theme.checkoutRuleName(GameController.checkoutRule))
-            .arg(GameController.legsToWinSet)
-            .arg(root.multipleSets ? qsTr(", %1 sets").arg(GameController.setsToWinMatch) : "")
+        title: {
+            const leg = root.multipleSets
+                ? qsTr("Set %1 · Leg %2").arg(GameController.currentSet).arg(GameController.currentLeg)
+                : qsTr("Leg %1").arg(GameController.currentLeg)
+            const round = GameController.roundLimit > 0
+                ? qsTr("Round %1/%2").arg(Math.min(GameController.round, GameController.roundLimit))
+                    .arg(GameController.roundLimit)
+                : ""
+            return [leg, round].filter((part) => part !== "").join(" · ")
+        }
+        subtitle: Theme.gameDescription(root.gameType, GameController.gameOptions)
         onBackClicked: root.backClicked()
 
         ConnectionIndicator {
@@ -103,11 +123,27 @@ Page {
                 compact: !root.wide
                 playerName: root.currentPlayer ? root.currentPlayer.name : ""
                 score: root.currentPlayer ? root.currentPlayer.score : 0
+                scoreText: root.currentPlayer ? root.currentPlayer.scoreText : ""
+                detail: root.currentPlayer ? root.currentPlayer.detail : ""
+                target: GameController.targetText
                 showDarts: false
+            }
+
+            CricketBoard {
+                visible: root.isCricket
+                Layout.fillWidth: true
+                Layout.fillHeight: root.wide
+                Layout.preferredHeight: root.wide ? -1 : implicitHeight
+                compact: !root.wide
+                players: root.players
+                marks: GameController.cricketMarks
+                deadTargets: GameController.cricketDeadTargets
+                showPoints: GameController.gameOptions.cricketMode !== GameController.CricketMode.NoScore
             }
 
             ListView {
                 id: playerList
+                visible: !root.isCricket
                 Layout.fillWidth: true
                 Layout.fillHeight: root.wide
                 Layout.preferredHeight: root.wide ? -1 : 72
@@ -126,6 +162,9 @@ Page {
                     compact: !root.wide
                     name: modelData.name
                     score: modelData.score
+                    scoreText: modelData.scoreText
+                    detail: modelData.detail
+                    out: modelData.out
                     legsWon: modelData.legsWon
                     setsWon: modelData.setsWon
                     showSets: root.multipleSets
@@ -148,6 +187,10 @@ Page {
                 darts: GameController.currentTurnDarts
                 bust: GameController.turnBust
                 turnComplete: GameController.turnComplete
+                note: GameController.turnNote
+                summaryValue: root.isCricket ? String(root.turnMarks)
+                    : root.showsTurnTotal ? "" : GameController.targetText
+                summaryLabel: root.isCricket ? qsTr("Marks") : qsTr("Target")
             }
 
             RowLayout {
@@ -343,6 +386,7 @@ Page {
         readonly property bool legDone: root.gameState === GameController.GameState.LegFinished
         readonly property bool setDone: root.gameState === GameController.GameState.SetFinished
         readonly property bool matchDone: root.gameState === GameController.GameState.MatchFinished
+        readonly property bool drawn: GameController.lastLegDrawn
         readonly property string winner: root.playerName(GameController.lastLegWinnerIndex)
 
         anchors.fill: parent
@@ -373,6 +417,8 @@ Page {
                         return qsTr("%1 wins the match!").arg(resultOverlay.winner)
                     if (resultOverlay.setDone)
                         return qsTr("%1 wins set %2").arg(resultOverlay.winner).arg(GameController.currentSet)
+                    if (resultOverlay.drawn)
+                        return qsTr("Leg %1 is a draw").arg(GameController.currentLeg)
                     return qsTr("%1 wins leg %2").arg(resultOverlay.winner).arg(GameController.currentLeg)
                 }
             }
@@ -388,6 +434,13 @@ Page {
                         text: parent.modelData.name
                         color: Theme.colors.text
                         elide: Text.ElideRight
+                    }
+                    // The leg's final score, for games decided on points.
+                    Label {
+                        visible: root.gameType !== GameController.GameType.X01
+                        text: parent.modelData.scoreText
+                        color: Theme.colors.text
+                        font.bold: true
                     }
                     Label {
                         text: root.multipleSets
@@ -433,7 +486,8 @@ Page {
                     Layout.preferredWidth: 1
                     visible: resultOverlay.legDone || resultOverlay.setDone
                     kind: AppButton.Primary
-                    text: resultOverlay.setDone ? qsTr("Next set") : qsTr("Next leg")
+                    text: resultOverlay.setDone ? qsTr("Next set")
+                        : resultOverlay.drawn ? qsTr("Play again") : qsTr("Next leg")
                     onClicked: GameController.startNextLeg()
                 }
                 AppButton {

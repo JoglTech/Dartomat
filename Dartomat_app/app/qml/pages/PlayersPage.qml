@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import Dartomat
 
 // Game setup: manage the player roster, pick the line-up (in throwing
-// order) and the match configuration, then start.
+// order), the game and its options, then start.
 Page {
     id: root
 
@@ -17,10 +17,26 @@ Page {
     // Storage ids of the selected players, in throwing order.
     property var lineUp: []
 
-    property int startingScore: SettingsController.defaultStartingScore
-    property int checkoutRule: SettingsController.defaultCheckoutRule
-    property int legsToWinSet: SettingsController.defaultLegsToWinSet
-    property int setsToWinMatch: SettingsController.defaultSetsToWinMatch
+    property int gameType: SettingsController.lastGameType
+    property var options: optionsFor(gameType)
+    readonly property int minPlayers: gameType === GameController.GameType.Killer ? 2 : 1
+
+    // X01 starts from the defaults in Settings; the other games from the
+    // options they were last played with.
+    function optionsFor(type) {
+        const options = Theme.defaultGameOptions(type)
+        if (type !== GameController.GameType.X01) {
+            const remembered = SettingsController.lastGameOptions[String(type)]
+            if (remembered)
+                Object.assign(options, remembered)
+        }
+        return options
+    }
+
+    function chooseGame(type) {
+        gameType = type
+        options = optionsFor(type)
+    }
 
     function nameOf(playerId) {
         for (const player of PlayerController.players) {
@@ -62,8 +78,15 @@ Page {
     }
 
     function start() {
-        if (GameController.startGame(lineUp, startingScore, checkoutRule, legsToWinSet, setsToWinMatch))
-            root.gameStarted()
+        if (!GameController.startMatch(lineUp, gameType, options))
+            return
+        SettingsController.lastGameType = gameType
+        if (gameType !== GameController.GameType.X01) {
+            const remembered = Object.assign({}, SettingsController.lastGameOptions)
+            remembered[String(gameType)] = options
+            SettingsController.lastGameOptions = remembered
+        }
+        root.gameStarted()
     }
 
     Component.onCompleted: {
@@ -99,10 +122,12 @@ Page {
             anchors.fill: parent
             anchors.margins: Theme.spacing
             kind: AppButton.Primary
-            enabled: root.lineUp.length > 0
+            enabled: root.lineUp.length >= root.minPlayers
             text: root.lineUp.length === 0 ? qsTr("Select at least one player")
-                : root.lineUp.length === 1 ? qsTr("Start solo game")
-                : qsTr("Start game · %1 players").arg(root.lineUp.length)
+                : root.lineUp.length < root.minPlayers
+                    ? qsTr("%1 needs at least %2 players").arg(Theme.gameTypeName(root.gameType)).arg(root.minPlayers)
+                : root.lineUp.length === 1 ? qsTr("Start solo %1").arg(Theme.gameTypeName(root.gameType))
+                : qsTr("Start %1 · %2 players").arg(Theme.gameTypeName(root.gameType)).arg(root.lineUp.length)
             onClicked: root.start()
         }
     }
@@ -270,21 +295,51 @@ Page {
                     }
                 }
 
-                // --- Match configuration --------------------------------
+                // --- Game ---------------------------------------------------
                 SectionCard {
                     Layout.fillWidth: true
-                    title: qsTr("Match")
+                    title: qsTr("Game")
 
-                    MatchConfigEditor {
+                    GridLayout {
                         Layout.fillWidth: true
-                        startingScore: root.startingScore
-                        checkoutRule: root.checkoutRule
-                        legsToWinSet: root.legsToWinSet
-                        setsToWinMatch: root.setsToWinMatch
-                        onStartingScoreEdited: (value) => root.startingScore = value
-                        onCheckoutRuleEdited: (value) => root.checkoutRule = value
-                        onLegsToWinSetEdited: (value) => root.legsToWinSet = value
-                        onSetsToWinMatchEdited: (value) => root.setsToWinMatch = value
+                        columns: root.wide ? 4 : 2
+                        columnSpacing: 6
+                        rowSpacing: 6
+                        Repeater {
+                            model: Theme.gameTypes
+                            AppButton {
+                                required property int modelData
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                text: Theme.gameTypeName(modelData)
+                                font.pixelSize: text.length > 12 ? Theme.fonts.sizeSmall : Theme.fonts.sizeMedium
+                                checkable: true
+                                checked: root.gameType === modelData
+                                kind: checked ? AppButton.Primary : AppButton.Secondary
+                                onClicked: root.chooseGame(modelData)
+                            }
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: Theme.gameRules(root.gameType)
+                        color: Theme.colors.textMuted
+                        font.pixelSize: Theme.fonts.sizeSmall
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
+                // --- Options of the game ------------------------------------
+                SectionCard {
+                    Layout.fillWidth: true
+                    title: qsTr("%1 options").arg(Theme.gameTypeName(root.gameType))
+
+                    GameOptionsEditor {
+                        Layout.fillWidth: true
+                        gameType: root.gameType
+                        options: root.options
+                        onOptionsEdited: (options) => root.options = options
                     }
                 }
             }

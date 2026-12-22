@@ -10,6 +10,9 @@
 
 #include "device/DeviceManager.h"
 #include "device/SimulatedBoard.h"
+#ifdef DARTOMAT_WITH_LOCAL_DETECTION
+#include "device/LocalDetection.h"
+#endif
 
 class QQmlEngine;
 class QJSEngine;
@@ -58,6 +61,14 @@ class DeviceController : public QObject
     // the game page then routes manual input through simulate*() instead.
     Q_PROPERTY(bool simulatorConnected READ isSimulatorConnected NOTIFY connectionStateChanged)
 
+    // All-in-one mode: the app can run the detection with cameras on this
+    // computer (built with DARTOMAT_WITH_LOCAL_DETECTION). The cameras
+    // found by findLocalCameras(), each a map { id, name }; the ones to use
+    // are SettingsController.localCameraIds.
+    Q_PROPERTY(bool localDetectionSupported READ isLocalDetectionSupported CONSTANT)
+    Q_PROPERTY(QVariantList localCameras READ getLocalCameras NOTIFY localCamerasChanged)
+    Q_PROPERTY(bool findingLocalCameras READ isFindingLocalCameras NOTIFY localCamerasChanged)
+
 public:
     // Mirrors device::DeviceConnectionState for QML.
     enum class ConnectionState
@@ -84,6 +95,9 @@ public:
     QString getLastError() const;
     QString getBoardProblem() const;
     bool isSimulatorConnected() const;
+    bool isLocalDetectionSupported() const;
+    QVariantList getLocalCameras() const;
+    bool isFindingLocalCameras() const;
 
     // Call once after construction (main.cpp does): starts a scan if
     // auto-connect is on and a previous device is remembered.
@@ -101,6 +115,10 @@ public:
     // Board goes out of range for `unreachableMs`; auto-reconnect follows.
     Q_INVOKABLE void simulateConnectionLoss(int unreachableMs);
 
+    // Looks for cameras on this computer in the background; fills
+    // localCameras. On macOS and Windows it opens each one briefly.
+    Q_INVOKABLE void findLocalCameras();
+
 signals:
     void connectionStateChanged();
     void scanningChanged();
@@ -108,6 +126,7 @@ signals:
     void deviceInfoChanged();
     void lastErrorChanged();
     void boardProblemChanged();
+    void localCamerasChanged();
 
     // Raw, not-yet-validated hit from the board. `ring` is a
     // core::Ring value (GameController::Ring in QML).
@@ -132,8 +151,12 @@ private:
     void setLastError(const QString &error);
     void setBoardProblem(const QString &problem);
     void connectTo(const QBluetoothDeviceInfo &device);
+    void applyLocalDetectionSettings();
 
     device::SimulatedBoard *mSimulator; // owned by mDeviceManager
+#ifdef DARTOMAT_WITH_LOCAL_DETECTION
+    device::LocalDetection *mLocalDetection; // likewise
+#endif
     device::DeviceManager mDeviceManager;
     SettingsController *mSettings;
 
@@ -147,6 +170,8 @@ private:
     int mBatteryPercent;
     QString mLastError;
     QString mBoardProblem;
+    QVariantList mLocalCameras;
+    bool mFindingLocalCameras;
 
     static DeviceController *sInstance;
 };

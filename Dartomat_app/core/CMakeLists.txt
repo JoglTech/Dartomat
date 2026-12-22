@@ -3,8 +3,19 @@ add_library(DartomatCore STATIC
     game/Dart.h
     game/Player.cpp
     game/Player.h
-    game/GameEngine.cpp
+    game/Game.cpp
+    game/Game.h
     game/GameEngine.h
+    game/Games.h
+    game/GameFactory.cpp
+    game/X01Game.cpp
+    game/CricketGame.cpp
+    game/AroundTheClockGame.cpp
+    game/ShanghaiGame.cpp
+    game/EliminationGame.cpp
+    game/HighscoreGame.cpp
+    game/KillerGame.cpp
+    game/SplitscoreGame.cpp
     game/GameState.h
     scoring/ScoringEngine.cpp
     scoring/ScoringEngine.h

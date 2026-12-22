@@ -5,6 +5,9 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QStringList>
 #include <QString>
 #include <iostream>
 #include <string>
@@ -188,6 +191,121 @@ void testDataPersistsAcrossReopen()
     QFile::remove(path);
 }
 
+void testOtherGamesRoundTrip()
+{
+    Database db;
+    db.open(":memory:");
+    const int aliceId = db.addPlayer("Alice");
+    const int bobId = db.addPlayer("Bob");
+
+    GameResult cricket = buildSampleGame(aliceId, bobId);
+    cricket.config.type = GameType::Cricket;
+    cricket.config.cricketMode = CricketMode::CutThroat;
+    const int cricketId = db.saveCompletedGame(cricket);
+
+    GameResult clock = buildSampleGame(aliceId, bobId);
+    clock.config.type = GameType::AroundTheClock;
+    clock.config.aroundTheClockMode = AroundTheClockMode::Trebles;
+    clock.config.aroundTheClockBull = false;
+    clock.winnerPlayerId = bobId;
+    const int clockId = db.saveCompletedGame(clock);
+
+    GameResult killer = buildSampleGame(aliceId, bobId);
+    killer.config.type = GameType::Killer;
+    killer.config.lives = 5;
+    const int killerId = db.saveCompletedGame(killer);
+
+    GameResult x01 = buildSampleGame(aliceId, bobId);
+    x01.config.checkInRule = CheckInRule::DoubleIn;
+    x01.config.startingScore = 701;
+    const int x01Id = db.saveCompletedGame(x01);
+
+    const auto cricketBack = db.getGameDetails(cricketId);
+    expect(cricketBack && cricketBack->config.type == GameType::Cricket, "the game type round-trips");
+    expect(cricketBack && cricketBack->config.cricketMode == CricketMode::CutThroat, "the cricket mode round-trips");
+    const auto clockBack = db.getGameDetails(clockId);
+    expect(clockBack && clockBack->config.aroundTheClockMode == AroundTheClockMode::Trebles
+               && !clockBack->config.aroundTheClockBull,
+           "the around-the-clock options round-trip");
+    const auto killerBack = db.getGameDetails(killerId);
+    expect(killerBack && killerBack->config.lives == 5, "the killer lives round-trip");
+    const auto x01Back = db.getGameDetails(x01Id);
+    expect(x01Back && x01Back->config.checkInRule == CheckInRule::DoubleIn && x01Back->config.startingScore == 701,
+           "the X01 check-in rule and starting score round-trip");
+
+    const auto history = db.getGameHistory();
+    expect(history.size() == 4, "all four games are in the history");
+    expect(history.size() == 4 && history[0].config.type == GameType::X01 && history[3].config.type == GameType::Cricket,
+           "newest first, with their game types");
+
+    // Only the X01 game's 3 throws count for the average; every game counts as played.
+    const PlayerStatistics alice = db.getPlayerStatistics(aliceId);
+    expect(alice.totalThrows == 2, "only X01 throws count for the averages");
+    expect(alice.gamesPlayed == 4 && alice.gamesWon == 3, "games played and won count every game type");
+    const PlayerStatistics bob = db.getPlayerStatistics(bobId);
+    expect(bob.gamesPlayed == 4 && bob.gamesWon == 1, "Bob won the around-the-clock game");
+}
+
+void testMigrationFromVersion1()
+{
+    const QString path = QDir::tempPath() + QStringLiteral("/dartomat_test_migration_%1.sqlite").arg(QCoreApplication::applicationPid());
+    QFile::remove(path);
+
+    {
+        // A database as the X01-only app (schema 1) left it.
+        QSqlDatabase old = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("v1"));
+        old.setDatabaseName(path);
+        old.open();
+        QSqlQuery query(old);
+        const QStringList statements = {
+            QStringLiteral("CREATE TABLE schema_info (version INTEGER NOT NULL)"),
+            QStringLiteral("INSERT INTO schema_info (version) VALUES (1)"),
+            QStringLiteral("CREATE TABLE players (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)"),
+            QStringLiteral("INSERT INTO players (name) VALUES ('Alice')"),
+            QStringLiteral("CREATE TABLE games (id INTEGER PRIMARY KEY AUTOINCREMENT, played_at TEXT NOT NULL,"
+                           "starting_score INTEGER NOT NULL, checkout_rule INTEGER NOT NULL,"
+                           "legs_to_win_set INTEGER NOT NULL, sets_to_win_match INTEGER NOT NULL,"
+                           "winner_player_id INTEGER NOT NULL)"),
+            QStringLiteral("INSERT INTO games (played_at, starting_score, checkout_rule, legs_to_win_set,"
+                           "sets_to_win_match, winner_player_id) VALUES ('2026-12-01T20:00:00Z', 301, 2, 3, 1, 1)"),
+            QStringLiteral("CREATE TABLE game_players (id INTEGER PRIMARY KEY AUTOINCREMENT, game_id INTEGER NOT NULL,"
+                           "player_id INTEGER NOT NULL, player_order INTEGER NOT NULL, sets_won INTEGER NOT NULL)"),
+            QStringLiteral("INSERT INTO game_players (game_id, player_id, player_order, sets_won) VALUES (1, 1, 0, 1)"),
+            QStringLiteral("CREATE TABLE throws (id INTEGER PRIMARY KEY AUTOINCREMENT, game_id INTEGER NOT NULL,"
+                           "player_id INTEGER NOT NULL, throw_order INTEGER NOT NULL, set_number INTEGER NOT NULL,"
+                           "leg_number INTEGER NOT NULL, sector INTEGER NOT NULL, ring INTEGER NOT NULL,"
+                           "is_checkout_attempt INTEGER NOT NULL, is_successful_checkout INTEGER NOT NULL)"),
+            QStringLiteral("INSERT INTO throws (game_id, player_id, throw_order, set_number, leg_number, sector, ring,"
+                           "is_checkout_attempt, is_successful_checkout) VALUES (1, 1, 0, 1, 1, 20, 3, 0, 0)"),
+        };
+        for (const QString &statement : statements) {
+            expect(query.exec(statement), "building the version 1 database: " + statement.left(40).toStdString());
+        }
+        old.close();
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("v1"));
+
+    {
+        Database db;
+        expect(db.open(path.toStdString()), "a version 1 database opens");
+        const auto players = db.getAllPlayers();
+        expect(players.size() == 1 && players[0].name == "Alice", "the migration keeps the players");
+        const auto history = db.getGameHistory();
+        expect(history.size() == 1, "the migration keeps the games");
+        expect(history.size() == 1 && history[0].config.type == GameType::X01 && history[0].config.startingScore == 301
+                   && history[0].config.checkInRule == CheckInRule::StraightIn,
+               "old games become X01 with straight in");
+        const PlayerStatistics stats = db.getPlayerStatistics(players[0].id);
+        expect(stats.totalThrows == 1 && stats.totalPoints == 60 && stats.gamesWon == 1, "old throws still count");
+    }
+    {
+        Database db;
+        expect(db.open(path.toStdString()) && db.getAllPlayers().size() == 1, "the migrated database opens again");
+    }
+
+    QFile::remove(path);
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -198,6 +316,8 @@ int main(int argc, char *argv[])
     testPlayerCrud();
     testSaveAndRetrieveGame();
     testPlayerStatistics();
+    testOtherGamesRoundTrip();
+    testMigrationFromVersion1();
     testDataPersistsAcrossReopen();
 
     if (gFailures > 0) {

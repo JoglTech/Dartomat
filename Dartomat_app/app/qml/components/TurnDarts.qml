@@ -4,7 +4,8 @@ import QtQuick.Layouts
 import Dartomat
 
 // The darts of the current turn, large enough to be read from the oche:
-// three tiles with the field and its points, then the turn total.
+// three tiles with the field and its points, then the turn total (or what
+// the game says instead: the target, BUST, HALVED, SHANGHAI!...).
 Item {
     id: root
 
@@ -14,6 +15,11 @@ Item {
     // The turn is over (3 darts or bust) and waits for "Next".
     property bool turnComplete: false
     property bool bust: false
+    // A remark on the turn from the game; shown instead of the total.
+    property string note: ""
+    // Shown instead of the total when set (e.g. the target), with its label.
+    property string summaryValue: ""
+    property string summaryLabel: qsTr("Turn")
 
     readonly property int turnTotal: {
         let total = 0
@@ -70,33 +76,48 @@ Item {
 
         // Turn total, and what happens next.
         Rectangle {
+            id: summaryTile
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.preferredWidth: 1
             radius: Theme.radius
-            color: root.bust ? Qt.darker(Theme.colors.warning, 1.6) : Theme.colors.surface
+            readonly property bool noted: root.bust || root.note !== ""
+            color: root.bust || root.note === "HALVED" ? Qt.darker(Theme.colors.warning, 1.6)
+                : root.note !== "" ? Qt.darker(Theme.colors.primary, 1.5) : Theme.colors.surface
             border.width: root.turnComplete ? 2 : 1
             border.color: root.bust ? Theme.colors.warning
                 : root.turnComplete ? Theme.colors.primary : Theme.colors.border
 
             ColumnLayout {
-                anchors.centerIn: parent
+                anchors.fill: parent
+                anchors.margins: 4
                 spacing: 0
+                Item { Layout.fillHeight: true }
                 Label {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: root.bust ? qsTr("BUST") : root.turnTotal
-                    color: root.bust ? "#ffffff" : Theme.colors.text
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: root.bust ? qsTr("BUST")
+                        : root.note !== "" ? root.note
+                        : root.summaryValue !== "" ? root.summaryValue : root.turnTotal
+                    color: summaryTile.noted ? "#ffffff" : Theme.colors.text
                     font.pixelSize: root.labelSize
                     font.bold: true
                     font.features: { "tnum": 1 }
+                    // Long notes ("Alice back to 0") shrink to fit.
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 12
+                    elide: Text.ElideRight
                 }
                 Label {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: root.turnComplete ? qsTr("press Next") : qsTr("Turn")
-                    color: root.bust ? "#ffffff" : root.turnComplete ? Theme.colors.text : Theme.colors.textMuted
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: root.turnComplete ? qsTr("press Next")
+                        : root.note !== "" || root.summaryValue === "" ? qsTr("Turn") : root.summaryLabel
+                    color: summaryTile.noted ? "#ffffff" : root.turnComplete ? Theme.colors.text : Theme.colors.textMuted
                     font.pixelSize: root.compact ? Theme.fonts.sizeSmall : Theme.fonts.sizeMedium
                     font.bold: root.turnComplete
                 }
+                Item { Layout.fillHeight: true }
             }
         }
     }

@@ -21,3 +21,12 @@ target_link_libraries(DartomatDevice PUBLIC
     Qt6::Core
     Qt6::Bluetooth
 )
+# All-in-one mode: the detection as one more transport (top-level option).
+if(DARTOMAT_WITH_LOCAL_DETECTION)
+    target_sources(DartomatDevice PRIVATE
+        LocalDetection.cpp
+        LocalDetection.h
+    )
+    target_link_libraries(DartomatDevice PUBLIC DartomatDetection)
+    target_compile_definitions(DartomatDevice PUBLIC DARTOMAT_WITH_LOCAL_DETECTION)
+endif()

@@ -89,19 +89,22 @@ Page {
 
                     GridLayout {
                         Layout.fillWidth: true
-                        columns: 3
+                        columns: playerStats.width >= 520 ? 4 : 2
                         columnSpacing: Theme.padding
 
                         Repeater {
                             model: [
-                                { label: qsTr("3-dart average"), value: statsCard.stats.threeDartAverage.toFixed(1) },
+                                { label: qsTr("Games won"),
+                                  value: qsTr("%1/%2").arg(statsCard.stats.gamesWon).arg(statsCard.stats.gamesPlayed) },
+                                { label: qsTr("X01 3-dart average"),
+                                  value: statsCard.stats.totalThrows > 0 ? statsCard.stats.threeDartAverage.toFixed(1) : "–" },
                                 { label: statsCard.stats.checkoutAttempts > 0
                                       ? qsTr("Checkout %1/%2").arg(statsCard.stats.successfulCheckouts).arg(statsCard.stats.checkoutAttempts)
                                       : qsTr("Checkout"),
                                   value: statsCard.stats.checkoutAttempts > 0
                                       ? qsTr("%1%").arg(statsCard.stats.checkoutPercentage.toFixed(1))
                                       : "–" },
-                                { label: qsTr("Darts thrown"), value: String(statsCard.stats.totalThrows) }
+                                { label: qsTr("X01 darts"), value: String(statsCard.stats.totalThrows) }
                             ]
                             ColumnLayout {
                                 required property var modelData
@@ -161,11 +164,7 @@ Page {
 
                     Label {
                         Layout.fillWidth: true
-                        text: qsTr("%1 · %2 · First to %3 legs%4")
-                            .arg(gameCard.modelData.startingScore)
-                            .arg(Theme.checkoutRuleName(gameCard.modelData.checkoutRule))
-                            .arg(gameCard.modelData.legsToWinSet)
-                            .arg(gameCard.modelData.setsToWinMatch > 1 ? qsTr(", %1 sets").arg(gameCard.modelData.setsToWinMatch) : "")
+                        text: Theme.gameDescription(gameCard.modelData.gameType, gameCard.modelData)
                         color: Theme.colors.textMuted
                         font.pixelSize: Theme.fonts.sizeSmall
                         elide: Text.ElideRight

@@ -214,12 +214,25 @@ Codes of the `ERROR` messages: see `DetectorError` in `vision/DartDetector.h`. T
 
 ## Phase 9 — All-in-one Mode (Detection inside the App on Mac/Windows/Linux)
 
-- [ ] CMake option `DARTOMAT_WITH_LOCAL_DETECTION` (default off; never on iOS/Android): the app links `DartomatDetection` and OpenCV
-- [ ] `LocalDetection` transport in `Dartomat_app/device/`, a `DeviceTransport` like `SimulatedBoard`: runs the pipeline in its own threads, encodes its `DeviceMessage`s into protocol lines
-- [ ] Shown in the device list as "Cameras (local)"; auto-connect works as for boards
-- [ ] Settings: choose cameras
+- [x] CMake option `DARTOMAT_WITH_LOCAL_DETECTION` (default off; never on iOS/Android): the app links `DartomatDetection` and OpenCV
+- [x] `LocalDetection` transport in `Dartomat_app/device/`, a `DeviceTransport` like `SimulatedBoard`: runs the pipeline in its own threads, encodes its `DeviceMessage`s into protocol lines
+- [x] Shown in the device list as "Cameras (local)"; auto-connect works as for boards
+- [x] Settings: choose cameras
 - [ ] Optional: show the control pictures of the calibration in the app (the camera images are local here)
-- [ ] Test on macOS, Windows, Linux
+- [ ] Test on macOS, Windows, Linux -- with recordings on macOS so far; live cameras untested everywhere
+- [x] Mac package with the detection, with an OpenCV of our own (`setup/build_opencv.sh`, `package_macos.sh --with-detection`)
+- [ ] Windows package with the detection -- prepared (`setup/build_opencv.ps1`, `package_windows.ps1 -WithDetection`), never built yet
+
+### Implementation notes (2026-12-22)
+
+- **Build**: `-DDARTOMAT_WITH_LOCAL_DETECTION=ON` (plus OpenCV in `CMAKE_PREFIX_PATH`, on the Mac `/opt/homebrew/opt/opencv@4`). The top-level CMakeLists then adds `Dartomat_detection/` with only its libraries -- the Pi program, BLE tools and tests stay `DARTOMAT_BUILD_DETECTION`'s. `DartomatDevice` gets `device/LocalDetection` and the define `DARTOMAT_WITH_LOCAL_DETECTION`.
+- **`LocalDetection`** (`Dartomat_app/device/`): a `DeviceTransport` next to Bluetooth and the simulator. Scans find "Cameras (local)" once at least two cameras are chosen or a recording is set. Connecting creates a `DartDetector` (cameras that aren't there yet are waited for, as on the Pi), sends the CAPABILITIES handshake (model `Dartomat-Cameras`, or `Dartomat-Recording` when replaying) and then passes every message of the detection on as a protocol line -- encoded in the detection's threads, delivered in the GUI thread. Disconnecting stops the detection. Its log (`detection.log`) and the pictures of unclear darts (`unclear/`) go into the app's data folder.
+- **Cameras on Mac/Windows**: `LiveCamera` now also runs there: a camera's `path` is its number in the system's list, the pictures are compressed to JPEG again, the time stamp is the steady clock, exposure and white balance stay automatic (OpenCV has no common scale for them there; the Linux settings are V4L2's). `LocalDetection::findCameras()` tries the numbers 0..7 (on Linux it uses `discoverCameras()`). The app asks for the camera permission first (`QCameraPermission`, `NSCameraUsageDescription` in `app/Info.plist.in`).
+- **Settings**: section "Cameras on this computer" (only in such a build): "Find cameras" lists them with switches (`SettingsController.localCameraIds`); a text field takes a recording folder to play instead (`localReplayFolder`, for testing). Changes take effect at the next connect.
+- **Tests**: `test_local_detection` (only in such a build) makes a 15 s recording from `tests/data/darts` (empty, d17, empty), replays it through `DeviceManager` and expects the handshake, `HIT 17 DOUBLE` once and the takeout. Also checked by hand with `recordings/2026-12-21_20-33-29` through the same path: all 9 darts and both takeouts as noted.
+- **Packaging**: Homebrew's OpenCV pulls in 48 more libraries (~97 MB), among them ffmpeg with x264/x265 (GPL), and exists for Apple Silicon only. So the packages bring an OpenCV of their own: `setup/build_opencv.sh` (Mac) downloads OpenCV 4.14.0 and builds it static with just core, imgproc, imgcodecs (JPEG, PNG), videoio (AVFoundation, no ffmpeg, no plugins), calib3d, features2d and flann -- once per architecture, joined with lipo into `build-deps/opencv` (49 MB of static libraries; `libtegra_hal` is ARM-only, the linker skips it for Intel). `setup/build_opencv.ps1` does the same with Visual Studio (Media Foundation/DirectShow; `BUILD_WITH_STATIC_CRT=OFF`, so it links with Qt's /MD runtime) -- untested. Linux packages use the distribution's OpenCV (`package_linux.sh --with-detection`).
+  - `Dartomat_app/tools/package_macos.sh --with-detection` builds `build-macos-detection/Dartomat-<version>-detection.dmg`: 60 MB instead of 54, universal, no library outside the bundle and the system. Checked: `test_local_detection` built the same way passes on arm64 and under Rosetta as x86_64; the packaged app starts.
+- **Not done**: showing the calibration's control pictures in the app.
 
 ---
 

@@ -12,8 +12,9 @@
 
 namespace dartomat::detection {
 
-// A USB webcam delivering MJPEG with fixed exposure and white balance.
-// Linux only so far (V4L2); on other systems open() fails.
+// A USB webcam, delivering JPEG pictures. On Linux via V4L2 as MJPEG, with
+// exposure and white balance fixed as configured; on macOS and Windows via
+// the system's own camera interface, exposure and white balance automatic.
 class LiveCamera : public CameraSource
 {
 public:

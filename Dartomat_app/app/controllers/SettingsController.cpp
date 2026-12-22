@@ -4,7 +4,7 @@
 #include <QQmlEngine>
 #include <type_traits>
 
-#include "core/game/GameState.h"
+#include "core/game/Games.h"
 
 namespace dartomat::app {
 
@@ -15,13 +15,19 @@ const QString kCheckoutRule = QStringLiteral("game/defaultCheckoutRule");
 const QString kLegsToWinSet = QStringLiteral("game/defaultLegsToWinSet");
 const QString kSetsToWinMatch = QStringLiteral("game/defaultSetsToWinMatch");
 const QString kLastPlayerIds = QStringLiteral("game/lastPlayerIds");
+const QString kCheckInRule = QStringLiteral("game/defaultCheckInRule");
+const QString kLastGameType = QStringLiteral("game/lastGameType");
+const QString kLastGameOptions = QStringLiteral("game/lastGameOptions");
 const QString kAutoConnect = QStringLiteral("device/autoConnect");
 const QString kLastDeviceId = QStringLiteral("device/lastDeviceId");
 const QString kBoardSimulator = QStringLiteral("device/boardSimulatorEnabled");
+const QString kLocalCameraIds = QStringLiteral("device/localCameraIds");
+const QString kLocalReplayFolder = QStringLiteral("device/localReplayFolder");
 const QString kTheme = QStringLiteral("ui/theme");
 
 constexpr int kDefaultStartingScore = 501;
 constexpr int kDefaultCheckoutRule = static_cast<int>(core::CheckoutRule::DoubleOut);
+constexpr int kDefaultCheckInRule = static_cast<int>(core::CheckInRule::StraightIn);
 constexpr int kDefaultLegsToWinSet = 3;
 constexpr int kDefaultSetsToWinMatch = 1;
 constexpr bool kDefaultAutoConnect = true;
@@ -132,6 +138,50 @@ void SettingsController::setDefaultSetsToWinMatch(int sets)
     emit defaultSetsToWinMatchChanged();
 }
 
+int SettingsController::getDefaultCheckInRule() const
+{
+    const int rule = mSettings.value(kCheckInRule, kDefaultCheckInRule).toInt();
+    return rule >= 0 && rule <= static_cast<int>(core::CheckInRule::MasterIn) ? rule : kDefaultCheckInRule;
+}
+
+void SettingsController::setDefaultCheckInRule(int rule)
+{
+    if (rule < 0 || rule > static_cast<int>(core::CheckInRule::MasterIn) || rule == getDefaultCheckInRule()) {
+        return;
+    }
+    mSettings.setValue(kCheckInRule, rule);
+    emit defaultCheckInRuleChanged();
+}
+
+int SettingsController::getLastGameType() const
+{
+    const int type = mSettings.value(kLastGameType, 0).toInt();
+    return core::isValidGameType(type) ? type : 0;
+}
+
+void SettingsController::setLastGameType(int type)
+{
+    if (!core::isValidGameType(type) || type == getLastGameType()) {
+        return;
+    }
+    mSettings.setValue(kLastGameType, type);
+    emit lastGameTypeChanged();
+}
+
+QVariantMap SettingsController::getLastGameOptions() const
+{
+    return mSettings.value(kLastGameOptions).toMap();
+}
+
+void SettingsController::setLastGameOptions(const QVariantMap &options)
+{
+    if (options == getLastGameOptions()) {
+        return;
+    }
+    mSettings.setValue(kLastGameOptions, options);
+    emit lastGameOptionsChanged();
+}
+
 QVariantList SettingsController::getLastPlayerIds() const
 {
     return mSettings.value(kLastPlayerIds).toList();
@@ -188,6 +238,34 @@ void SettingsController::setBoardSimulatorEnabled(bool enabled)
     emit boardSimulatorEnabledChanged();
 }
 
+QStringList SettingsController::getLocalCameraIds() const
+{
+    return mSettings.value(kLocalCameraIds).toStringList();
+}
+
+void SettingsController::setLocalCameraIds(const QStringList &ids)
+{
+    if (ids == getLocalCameraIds()) {
+        return;
+    }
+    mSettings.setValue(kLocalCameraIds, ids);
+    emit localCameraIdsChanged();
+}
+
+QString SettingsController::getLocalReplayFolder() const
+{
+    return mSettings.value(kLocalReplayFolder).toString();
+}
+
+void SettingsController::setLocalReplayFolder(const QString &folder)
+{
+    if (folder == getLocalReplayFolder()) {
+        return;
+    }
+    mSettings.setValue(kLocalReplayFolder, folder);
+    emit localReplayFolderChanged();
+}
+
 SettingsController::Theme SettingsController::getTheme() const
 {
     const int theme = mSettings.value(kTheme, kDefaultTheme).toInt();
@@ -212,6 +290,7 @@ void SettingsController::resetToDefaults()
     // user chose, so a reset leaves it alone.
     setDefaultStartingScore(kDefaultStartingScore);
     setDefaultCheckoutRule(kDefaultCheckoutRule);
+    setDefaultCheckInRule(kDefaultCheckInRule);
     setDefaultLegsToWinSet(kDefaultLegsToWinSet);
     setDefaultSetsToWinMatch(kDefaultSetsToWinMatch);
     setAutoConnectDevice(kDefaultAutoConnect);

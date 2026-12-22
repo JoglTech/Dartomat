@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Dartomat
+GenericName=Dart scoring
+Comment=Score your X01 matches
+Exec=Dartomat
+Icon=org.dartomat.app
+Terminal=false
+Categories=Game;SportsGame;
+Keywords=darts;dart;score;501;

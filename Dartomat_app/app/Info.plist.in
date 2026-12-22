@@ -31,5 +31,9 @@
          QLowEnergyController, ...) instead of prompting for permission. -->
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>Dartomat uses Bluetooth to connect to your dart-scoring board.</string>
+    <!-- All-in-one mode: the app detects the darts with cameras connected
+         to this Mac. Without this key macOS refuses the cameras. -->
+    <key>NSCameraUsageDescription</key>
+    <string>Dartomat detects your darts with the cameras pointed at the board.</string>
 </dict>
 </plist>

@@ -3,11 +3,13 @@
 
 #include <QObject>
 #include <QVariantList>
+#include <QVariantMap>
+#include <memory>
 #include <QtQmlIntegration/qqmlintegration.h>
 #include <vector>
 
 #include "core/game/Dart.h"
-#include "core/game/GameEngine.h"
+#include "core/game/Games.h"
 #include "core/game/GameState.h"
 #include "core/scoring/ScoringEngine.h"
 #include "storage/Database.h"
@@ -17,15 +19,16 @@ class QJSEngine;
 
 namespace dartomat::app {
 
-// Bridges QML to core::GameEngine and is the single entry point for hits,
+// Bridges QML to the running core::Game (any of the games) and is the
+// single entry point for hits,
 // whether they come from the board (main.cpp connects
 // DeviceController::hitReceived to recordHit()) or are entered by hand.
 //
 // Responsibilities beyond wrapping GameEngine:
 //  - validates raw hits via core::ScoringEngine before they reach the
 //    engine (the one-way pipeline from Phases 2-4);
-//  - keeps the full match's throw log, since GameEngine only remembers the
-//    current leg, and flags each throw as checkout attempt/success for
+//  - keeps the full match's throw log, since the game only remembers the
+//    current leg, and flags each X01 throw as checkout attempt/success for
 //    the statistics;
 //  - saves the match to the Database -- but only after the user confirmed
 //    the result with confirmMatchResult(). Until then the finishing throw
@@ -41,11 +44,18 @@ class GameController : public QObject
 
     Q_PROPERTY(GameState state READ getState NOTIFY gameChanged)
 
+    // The game being played and its options (see startMatch()).
+    Q_PROPERTY(GameType gameType READ getGameType NOTIFY gameChanged)
+    Q_PROPERTY(QString gameName READ getGameName NOTIFY gameChanged)
+    Q_PROPERTY(QVariantMap gameOptions READ getGameOptions NOTIFY gameChanged)
+
     // True between the match-winning checkout and confirmMatchResult().
     Q_PROPERTY(bool awaitingConfirmation READ isAwaitingConfirmation NOTIFY gameChanged)
 
-    // One map per player, in throwing order:
-    // { storageId, name, score, legsWon, setsWon, isCurrent }
+    // One map per player, in throwing order: { storageId, name, score,
+    // scoreText, detail, out, legsWon, setsWon, isCurrent }. `score` is the
+    // game's number (remaining, points, lives...), `scoreText` how to show
+    // it ("Bull", "3/7"...), `detail` a short note ("Not in yet"...).
     Q_PROPERTY(QVariantList players READ getPlayers NOTIFY gameChanged)
     Q_PROPERTY(int currentPlayerIndex READ getCurrentPlayerIndex NOTIFY gameChanged)
     Q_PROPERTY(int dartsThrownInTurn READ getDartsThrownInTurn NOTIFY gameChanged)
@@ -60,12 +70,28 @@ class GameController : public QObject
 
     // Who won the most recent leg (valid in Leg/Set/MatchFinished), else -1.
     Q_PROPERTY(int lastLegWinnerIndex READ getLastLegWinnerIndex NOTIFY gameChanged)
+    // The leg just finished was a draw (round games with a tied score).
+    Q_PROPERTY(bool lastLegDrawn READ isLastLegDrawn NOTIFY gameChanged)
+
+    // Round of the leg and how many there are (0 = no limit).
+    Q_PROPERTY(int round READ getRound NOTIFY gameChanged)
+    Q_PROPERTY(int roundLimit READ getRoundLimit NOTIFY gameChanged)
+    // What the current player aims at ("17", "Any double", "D20"...).
+    Q_PROPERTY(QString targetText READ getTargetText NOTIFY gameChanged)
+    // A remark on the current turn ("BUST", "HALVED", "SHANGHAI!"...).
+    Q_PROPERTY(QString turnNote READ getTurnNote NOTIFY gameChanged)
+
+    // Cricket only: per player { marks: [7 x 0-3], points }, and which of
+    // the 7 targets everyone has closed.
+    Q_PROPERTY(QVariantList cricketMarks READ getCricketMarks NOTIFY gameChanged)
+    Q_PROPERTY(QVariantList cricketDeadTargets READ getCricketDeadTargets NOTIFY gameChanged)
 
     Q_PROPERTY(int currentSet READ getCurrentSet NOTIFY gameChanged)
     Q_PROPERTY(int currentLeg READ getCurrentLeg NOTIFY gameChanged)
 
     Q_PROPERTY(int startingScore READ getStartingScore NOTIFY gameChanged)
     Q_PROPERTY(CheckoutRule checkoutRule READ getCheckoutRule NOTIFY gameChanged)
+    Q_PROPERTY(CheckInRule checkInRule READ getCheckInRule NOTIFY gameChanged)
     Q_PROPERTY(int legsToWinSet READ getLegsToWinSet NOTIFY gameChanged)
     Q_PROPERTY(int setsToWinMatch READ getSetsToWinMatch NOTIFY gameChanged)
 
@@ -92,6 +118,45 @@ public:
     };
     Q_ENUM(CheckoutRule)
 
+    enum class GameType
+    {
+        X01 = static_cast<int>(core::GameType::X01),
+        Cricket = static_cast<int>(core::GameType::Cricket),
+        AroundTheClock = static_cast<int>(core::GameType::AroundTheClock),
+        Shanghai = static_cast<int>(core::GameType::Shanghai),
+        Elimination = static_cast<int>(core::GameType::Elimination),
+        Highscore = static_cast<int>(core::GameType::Highscore),
+        Killer = static_cast<int>(core::GameType::Killer),
+        Splitscore = static_cast<int>(core::GameType::Splitscore)
+    };
+    Q_ENUM(GameType)
+
+    enum class CheckInRule
+    {
+        StraightIn = static_cast<int>(core::CheckInRule::StraightIn),
+        DoubleIn = static_cast<int>(core::CheckInRule::DoubleIn),
+        MasterIn = static_cast<int>(core::CheckInRule::MasterIn)
+    };
+    Q_ENUM(CheckInRule)
+
+    enum class CricketMode
+    {
+        Standard = static_cast<int>(core::CricketMode::Standard),
+        CutThroat = static_cast<int>(core::CricketMode::CutThroat),
+        NoScore = static_cast<int>(core::CricketMode::NoScore)
+    };
+    Q_ENUM(CricketMode)
+
+    enum class AroundTheClockMode
+    {
+        Any = static_cast<int>(core::AroundTheClockMode::Any),
+        Fast = static_cast<int>(core::AroundTheClockMode::Fast),
+        Singles = static_cast<int>(core::AroundTheClockMode::Singles),
+        Doubles = static_cast<int>(core::AroundTheClockMode::Doubles),
+        Trebles = static_cast<int>(core::AroundTheClockMode::Trebles)
+    };
+    Q_ENUM(AroundTheClockMode)
+
     enum class Ring
     {
         Miss = static_cast<int>(core::Ring::Miss),
@@ -109,7 +174,16 @@ public:
     static void setInstance(GameController *instance);
     static GameController *create(QQmlEngine *qmlEngine, QJSEngine *jsEngine);
 
+    // A match configuration as QML sees it ({ legsToWinSet, startingScore,
+    // checkInRule, ... }), and back. Missing keys take the defaults;
+    // returns false for out-of-range values.
+    static QVariantMap configToMap(const core::GameConfig &config);
+    static bool configFromMap(int gameType, const QVariantMap &options, core::GameConfig &config);
+
     GameState getState() const;
+    GameType getGameType() const;
+    QString getGameName() const;
+    QVariantMap getGameOptions() const;
     bool isAwaitingConfirmation() const;
     QVariantList getPlayers() const;
     int getCurrentPlayerIndex() const;
@@ -118,20 +192,35 @@ public:
     bool isTurnBust() const;
     QVariantList getCurrentTurnDarts() const;
     int getLastLegWinnerIndex() const;
+    bool isLastLegDrawn() const;
+    int getRound() const;
+    int getRoundLimit() const;
+    QString getTargetText() const;
+    QString getTurnNote() const;
+    QVariantList getCricketMarks() const;
+    QVariantList getCricketDeadTargets() const;
     int getCurrentSet() const;
     int getCurrentLeg() const;
     int getStartingScore() const;
     CheckoutRule getCheckoutRule() const;
+    CheckInRule getCheckInRule() const;
     int getLegsToWinSet() const;
     int getSetsToWinMatch() const;
     bool canUndo() const;
 
-    // Starts a new match with stored players (storage ids, in throwing
-    // order). Any match in progress is discarded without saving. Returns
-    // false (and changes nothing) if the line-up is empty, contains
-    // duplicates or unknown ids, or the config is out of range.
+    // Starts a new match of `gameType` with stored players (storage ids,
+    // in throwing order) and the game's options (see configToMap()). Any
+    // match in progress is discarded without saving. Returns false (and
+    // changes nothing) if the line-up is empty, too small for the game,
+    // contains duplicates or unknown ids, or an option is out of range.
+    Q_INVOKABLE bool startMatch(const QVariantList &playerIds, int gameType, const QVariantMap &options);
+
+    // An X01 match (straight in).
     Q_INVOKABLE bool startGame(const QVariantList &playerIds, int startingScore, int checkoutRule,
                                int legsToWinSet, int setsToWinMatch);
+
+    // The same game, options and players again.
+    Q_INVOKABLE bool rematch();
 
     // Reverts the last throw, including a leg/set/match win it caused.
     // Not possible across a leg boundary, or once the match is confirmed.
@@ -180,6 +269,8 @@ signals:
     void hitIgnoredTurnComplete();
     void bust(int playerIndex);
     void legWon(int playerIndex);
+    // A leg ended in a draw (nobody gets it).
+    void legDrawn();
     void setWon(int playerIndex);
     // The match is won but not yet saved -- show the confirmation screen.
     void matchWon(int playerIndex);
@@ -190,12 +281,11 @@ private:
     void recordDart(const core::Dart &dart);
 
     storage::Database *mDatabase;
-    core::GameEngine mEngine;
+    std::unique_ptr<core::Game> mGame; // never null
     core::ScoringEngine mScoringEngine;
 
-    std::vector<int> mStoragePlayerIds; // parallel to mEngine.getPlayers()
+    std::vector<int> mStoragePlayerIds; // parallel to mGame->getPlayers()
     std::vector<storage::RecordedThrow> mMatchThrows;
-    int mLastLegWinnerIndex;
     bool mMatchConfirmed;
 
     static GameController *sInstance;

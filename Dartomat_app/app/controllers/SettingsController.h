@@ -4,7 +4,9 @@
 #include <QObject>
 #include <QSettings>
 #include <QString>
+#include <QStringList>
 #include <QVariantList>
+#include <QVariantMap>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 class QQmlEngine;
@@ -32,7 +34,12 @@ class SettingsController : public QObject
 
     // Storage player ids selected for the most recent game, so the players
     // page can pre-select the same line-up next time.
+    Q_PROPERTY(int defaultCheckInRule READ getDefaultCheckInRule WRITE setDefaultCheckInRule NOTIFY defaultCheckInRuleChanged)
     Q_PROPERTY(QVariantList lastPlayerIds READ getLastPlayerIds WRITE setLastPlayerIds NOTIFY lastPlayerIdsChanged)
+    // The game picked last on the new-game page, and the options last used
+    // per game ({ "<game type>": { option: value } }).
+    Q_PROPERTY(int lastGameType READ getLastGameType WRITE setLastGameType NOTIFY lastGameTypeChanged)
+    Q_PROPERTY(QVariantMap lastGameOptions READ getLastGameOptions WRITE setLastGameOptions NOTIFY lastGameOptionsChanged)
 
     // Device: reconnect to the last used board on app start.
     Q_PROPERTY(bool autoConnectDevice READ getAutoConnectDevice WRITE setAutoConnectDevice NOTIFY autoConnectDeviceChanged)
@@ -40,6 +47,12 @@ class SettingsController : public QObject
 
     // Developer option: offer the simulated board in the board search.
     Q_PROPERTY(bool boardSimulatorEnabled READ getBoardSimulatorEnabled WRITE setBoardSimulatorEnabled NOTIFY boardSimulatorEnabledChanged)
+
+    // All-in-one mode (DeviceController.localDetectionSupported): the
+    // cameras on this computer to use, and a recording to play instead
+    // (developer option; empty: use the cameras).
+    Q_PROPERTY(QStringList localCameraIds READ getLocalCameraIds WRITE setLocalCameraIds NOTIFY localCameraIdsChanged)
+    Q_PROPERTY(QString localReplayFolder READ getLocalReplayFolder WRITE setLocalReplayFolder NOTIFY localReplayFolderChanged)
 
     Q_PROPERTY(Theme theme READ getTheme WRITE setTheme NOTIFY themeChanged)
 
@@ -78,8 +91,17 @@ public:
     int getDefaultSetsToWinMatch() const;
     void setDefaultSetsToWinMatch(int sets);
 
+    int getDefaultCheckInRule() const;
+    void setDefaultCheckInRule(int rule);
+
     QVariantList getLastPlayerIds() const;
     void setLastPlayerIds(const QVariantList &ids);
+
+    int getLastGameType() const;
+    void setLastGameType(int type);
+
+    QVariantMap getLastGameOptions() const;
+    void setLastGameOptions(const QVariantMap &options);
 
     bool getAutoConnectDevice() const;
     void setAutoConnectDevice(bool enabled);
@@ -89,6 +111,12 @@ public:
 
     bool getBoardSimulatorEnabled() const;
     void setBoardSimulatorEnabled(bool enabled);
+
+    QStringList getLocalCameraIds() const;
+    void setLocalCameraIds(const QStringList &ids);
+
+    QString getLocalReplayFolder() const;
+    void setLocalReplayFolder(const QString &folder);
 
     Theme getTheme() const;
     void setTheme(Theme theme);
@@ -101,9 +129,14 @@ signals:
     void defaultLegsToWinSetChanged();
     void defaultSetsToWinMatchChanged();
     void lastPlayerIdsChanged();
+    void defaultCheckInRuleChanged();
+    void lastGameTypeChanged();
+    void lastGameOptionsChanged();
     void autoConnectDeviceChanged();
     void lastDeviceIdChanged();
     void boardSimulatorEnabledChanged();
+    void localCameraIdsChanged();
+    void localReplayFolderChanged();
     void themeChanged();
 
 private:

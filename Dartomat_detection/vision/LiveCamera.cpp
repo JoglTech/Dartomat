@@ -1,23 +1,26 @@
 #include "vision/LiveCamera.h"
 
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <system_error>
+
+#include <opencv2/imgcodecs.hpp>
 
 namespace dartomat::detection {
 
 namespace {
 
 #ifdef __linux__
-constexpr bool kSupported = true;
-#else
-constexpr bool kSupported = false;
-#endif
-
 // V4L2_CID_EXPOSURE_AUTO: 1 = manual, 3 = automatic (aperture priority).
 constexpr double kManualExposure = 1;
 constexpr double kAutomaticExposure = 3;
+#endif
+
+// Where the camera only hands out pixels, they are compressed again: the
+// detection keeps and passes on JPEG data.
+constexpr int kJpegQuality = 90;
 
 } // namespace
 
@@ -37,11 +40,7 @@ std::string LiveCamera::getName() const
 bool LiveCamera::open()
 {
     close();
-    if (!kSupported) {
-        reportFailure("live cameras are supported on Linux only so far");
-        return false;
-    }
-
+#ifdef __linux__
     std::error_code error;
     const std::string device = std::filesystem::canonical(mCamera.path, error).string();
     if (error) {
@@ -65,6 +64,25 @@ bool LiveCamera::open()
     setProperty(cv::CAP_PROP_WB_TEMPERATURE, mCapture.whiteBalance, "white balance");
     // Hand out the JPEG data itself. Last, because the settings above reset it.
     setProperty(cv::CAP_PROP_CONVERT_RGB, 0, "raw JPEG output");
+#else
+    // macOS and Windows: the path is the camera's number in the system's
+    // list (0, 1, ...). Their camera interfaces in OpenCV have no common
+    // scale for exposure and white balance, so both stay automatic there.
+    int index = -1;
+    const auto [end, error] = std::from_chars(mCamera.path.data(), mCamera.path.data() + mCamera.path.size(), index);
+    if (error != std::errc() || end != mCamera.path.data() + mCamera.path.size() || index < 0) {
+        reportFailure("\"" + mCamera.path + "\" is no camera number");
+        return false;
+    }
+    const std::string device = "camera " + mCamera.path;
+    if (!mDevice.open(index, cv::CAP_ANY)) {
+        reportFailure(device + " can't be opened. Is it connected, and may the app use the camera?");
+        return false;
+    }
+    setProperty(cv::CAP_PROP_FRAME_WIDTH, mCapture.width, "width");
+    setProperty(cv::CAP_PROP_FRAME_HEIGHT, mCapture.height, "height");
+    setProperty(cv::CAP_PROP_FPS, mCapture.framesPerSecond, "frame rate");
+#endif
 
     mFailureReported = false;
     mLogger.info("Camera \"" + mCamera.name + "\" opened: " + device);
@@ -73,12 +91,14 @@ bool LiveCamera::open()
 
 void LiveCamera::close()
 {
+#ifdef __linux__
     if (mDevice.isOpened()) {
         // The camera remembers its settings; leave it to other programs the
         // way it was found.
         mDevice.set(cv::CAP_PROP_AUTO_EXPOSURE, kAutomaticExposure);
         mDevice.set(cv::CAP_PROP_AUTO_WB, 1);
     }
+#endif
     mDevice.release();
 }
 
@@ -88,11 +108,21 @@ bool LiveCamera::read(Frame &frame)
     if (!mDevice.isOpened() || !mDevice.read(data) || data.empty()) {
         return false;
     }
+#ifdef __linux__
     // Driver time of the frame, on Linux the same clock as steady_clock.
     // Must be fetched per frame, waiting threads would distort "now".
     const double milliseconds = mDevice.get(cv::CAP_PROP_POS_MSEC);
     frame.timestamp = std::chrono::microseconds(std::llround(milliseconds * 1000.0));
-    frame.jpeg.assign(data.datastart, data.dataend);
+#else
+    // The other systems' drivers don't report a time on that clock.
+    frame.timestamp = std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now().time_since_epoch());
+#endif
+    if (data.rows == 1 && data.type() == CV_8UC1) {
+        frame.jpeg.assign(data.datastart, data.dataend); // already JPEG
+    } else if (!cv::imencode(".jpg", data, frame.jpeg, { cv::IMWRITE_JPEG_QUALITY, kJpegQuality })) {
+        return false;
+    }
     return true;
 }
 

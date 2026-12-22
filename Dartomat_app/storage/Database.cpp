@@ -1,6 +1,8 @@
 #include "storage/Database.h"
 
 #include <QDateTime>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QString>
@@ -13,10 +15,78 @@ namespace {
 
 std::atomic<int> gNextConnectionId{0};
 
-// Bumped whenever the schema below changes shape. On a mismatch, open()
-// destructively drops and recreates every table -- acceptable for now per
-// the project plan; a real migration path can replace this later.
-constexpr int kSchemaVersion = 1;
+// Bumped whenever the schema below changes shape. Version 1 databases are
+// migrated in place (players and games are kept); anything else unknown is
+// dropped and recreated.
+//   1: X01 only
+//   2: games.game_type and games.options (JSON with the game's options)
+constexpr int kSchemaVersion = 2;
+
+constexpr auto kGameColumns = "id, played_at, game_type, starting_score, checkout_rule, legs_to_win_set, "
+                              "sets_to_win_match, winner_player_id, options";
+
+// The options of the game that aren't columns of their own, as JSON. Only
+// the ones the game uses are written.
+QString encodeOptions(const core::GameConfig &config)
+{
+    QJsonObject json;
+    switch (config.type) {
+    case core::GameType::X01:
+        json.insert(QStringLiteral("checkInRule"), static_cast<int>(config.checkInRule));
+        break;
+    case core::GameType::Cricket:
+        json.insert(QStringLiteral("cricketMode"), static_cast<int>(config.cricketMode));
+        break;
+    case core::GameType::AroundTheClock:
+        json.insert(QStringLiteral("aroundTheClockMode"), static_cast<int>(config.aroundTheClockMode));
+        json.insert(QStringLiteral("aroundTheClockBull"), config.aroundTheClockBull);
+        break;
+    case core::GameType::Shanghai:
+    case core::GameType::Highscore:
+        json.insert(QStringLiteral("rounds"), config.rounds);
+        break;
+    case core::GameType::Elimination:
+        json.insert(QStringLiteral("targetScore"), config.targetScore);
+        break;
+    case core::GameType::Killer:
+        json.insert(QStringLiteral("lives"), config.lives);
+        break;
+    case core::GameType::Splitscore:
+        break;
+    }
+    return QString::fromUtf8(QJsonDocument(json).toJson(QJsonDocument::Compact));
+}
+
+void decodeOptions(const QString &text, core::GameConfig &config)
+{
+    const QJsonObject json = QJsonDocument::fromJson(text.toUtf8()).object();
+    const core::GameConfig defaults;
+    config.checkInRule = static_cast<core::CheckInRule>(
+        json.value(QStringLiteral("checkInRule")).toInt(static_cast<int>(defaults.checkInRule)));
+    config.cricketMode = static_cast<core::CricketMode>(
+        json.value(QStringLiteral("cricketMode")).toInt(static_cast<int>(defaults.cricketMode)));
+    config.aroundTheClockMode = static_cast<core::AroundTheClockMode>(
+        json.value(QStringLiteral("aroundTheClockMode")).toInt(static_cast<int>(defaults.aroundTheClockMode)));
+    config.aroundTheClockBull = json.value(QStringLiteral("aroundTheClockBull")).toBool(defaults.aroundTheClockBull);
+    config.rounds = json.value(QStringLiteral("rounds")).toInt(defaults.rounds);
+    config.targetScore = json.value(QStringLiteral("targetScore")).toInt(defaults.targetScore);
+    config.lives = json.value(QStringLiteral("lives")).toInt(defaults.lives);
+}
+
+// Reads the columns of kGameColumns (in that order) of the current row.
+void readGameColumns(const QSqlQuery &query, int &id, std::string &playedAt, core::GameConfig &config,
+                     int &winnerPlayerId)
+{
+    id = query.value(0).toInt();
+    playedAt = query.value(1).toString().toStdString();
+    config.type = static_cast<core::GameType>(query.value(2).toInt());
+    config.startingScore = query.value(3).toInt();
+    config.checkoutRule = static_cast<core::CheckoutRule>(query.value(4).toInt());
+    config.legsToWinSet = query.value(5).toInt();
+    config.setsToWinMatch = query.value(6).toInt();
+    winnerPlayerId = query.value(7).toInt();
+    decodeOptions(query.value(8).toString(), config);
+}
 
 } // namespace
 
@@ -86,6 +156,20 @@ bool Database::ensureSchema()
         return true;
     }
 
+    if (storedVersion == 1) {
+        // X01-only games: the new columns' defaults describe them exactly.
+        mDb.transaction();
+        const bool migrated
+            = query.exec(QStringLiteral("ALTER TABLE games ADD COLUMN game_type INTEGER NOT NULL DEFAULT 0"))
+            && query.exec(QStringLiteral("ALTER TABLE games ADD COLUMN options TEXT NOT NULL DEFAULT ''"))
+            && query.exec(QStringLiteral("UPDATE schema_info SET version = %1").arg(kSchemaVersion));
+        if (migrated && mDb.commit()) {
+            return true;
+        }
+        mDb.rollback();
+        return false;
+    }
+
     static const QStringList kDropStatements = {
         QStringLiteral("DROP TABLE IF EXISTS throws"),
         QStringLiteral("DROP TABLE IF EXISTS game_players"),
@@ -107,11 +191,13 @@ bool Database::ensureSchema()
         QStringLiteral("CREATE TABLE games ("
                         "id INTEGER PRIMARY KEY AUTOINCREMENT,"
                         "played_at TEXT NOT NULL,"
+                        "game_type INTEGER NOT NULL DEFAULT 0,"
                         "starting_score INTEGER NOT NULL,"
                         "checkout_rule INTEGER NOT NULL,"
                         "legs_to_win_set INTEGER NOT NULL,"
                         "sets_to_win_match INTEGER NOT NULL,"
-                        "winner_player_id INTEGER NOT NULL REFERENCES players(id))"),
+                        "winner_player_id INTEGER NOT NULL REFERENCES players(id),"
+                        "options TEXT NOT NULL DEFAULT '')"),
         QStringLiteral("CREATE TABLE game_players ("
                         "id INTEGER PRIMARY KEY AUTOINCREMENT,"
                         "game_id INTEGER NOT NULL REFERENCES games(id),"
@@ -222,14 +308,16 @@ int Database::saveCompletedGame(const GameResult &result)
 
     QSqlQuery gameQuery(mDb);
     gameQuery.prepare(QStringLiteral(
-        "INSERT INTO games (played_at, starting_score, checkout_rule, legs_to_win_set, sets_to_win_match, winner_player_id) "
-        "VALUES (?, ?, ?, ?, ?, ?)"));
+        "INSERT INTO games (played_at, game_type, starting_score, checkout_rule, legs_to_win_set, sets_to_win_match, "
+        "winner_player_id, options) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"));
     gameQuery.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+    gameQuery.addBindValue(static_cast<int>(result.config.type));
     gameQuery.addBindValue(result.config.startingScore);
     gameQuery.addBindValue(static_cast<int>(result.config.checkoutRule));
     gameQuery.addBindValue(result.config.legsToWinSet);
     gameQuery.addBindValue(result.config.setsToWinMatch);
     gameQuery.addBindValue(result.winnerPlayerId);
+    gameQuery.addBindValue(encodeOptions(result.config));
 
     if (!gameQuery.exec()) {
         mDb.rollback();
@@ -289,21 +377,14 @@ std::vector<GameSummary> Database::getGameHistory() const
     std::vector<GameSummary> summaries;
 
     QSqlQuery gameQuery(mDb);
-    if (!gameQuery.exec(QStringLiteral(
-            "SELECT id, played_at, starting_score, checkout_rule, legs_to_win_set, sets_to_win_match, winner_player_id "
-            "FROM games ORDER BY played_at DESC"))) {
+    if (!gameQuery.exec(QStringLiteral("SELECT %1 FROM games ORDER BY played_at DESC, id DESC")
+                            .arg(QLatin1StringView(kGameColumns)))) {
         return summaries;
     }
 
     while (gameQuery.next()) {
         GameSummary summary;
-        summary.id = gameQuery.value(0).toInt();
-        summary.playedAt = gameQuery.value(1).toString().toStdString();
-        summary.config.startingScore = gameQuery.value(2).toInt();
-        summary.config.checkoutRule = static_cast<core::CheckoutRule>(gameQuery.value(3).toInt());
-        summary.config.legsToWinSet = gameQuery.value(4).toInt();
-        summary.config.setsToWinMatch = gameQuery.value(5).toInt();
-        summary.winnerPlayerId = gameQuery.value(6).toInt();
+        readGameColumns(gameQuery, summary.id, summary.playedAt, summary.config, summary.winnerPlayerId);
 
         QSqlQuery playersQuery(mDb);
         playersQuery.prepare(QStringLiteral(
@@ -330,9 +411,7 @@ std::vector<GameSummary> Database::getGameHistory() const
 std::optional<GameResult> Database::getGameDetails(int gameId) const
 {
     QSqlQuery gameQuery(mDb);
-    gameQuery.prepare(QStringLiteral(
-        "SELECT id, played_at, starting_score, checkout_rule, legs_to_win_set, sets_to_win_match, winner_player_id "
-        "FROM games WHERE id = ?"));
+    gameQuery.prepare(QStringLiteral("SELECT %1 FROM games WHERE id = ?").arg(QLatin1StringView(kGameColumns)));
     gameQuery.addBindValue(gameId);
 
     if (!gameQuery.exec() || !gameQuery.next()) {
@@ -340,13 +419,7 @@ std::optional<GameResult> Database::getGameDetails(int gameId) const
     }
 
     GameResult result;
-    result.id = gameQuery.value(0).toInt();
-    result.playedAt = gameQuery.value(1).toString().toStdString();
-    result.config.startingScore = gameQuery.value(2).toInt();
-    result.config.checkoutRule = static_cast<core::CheckoutRule>(gameQuery.value(3).toInt());
-    result.config.legsToWinSet = gameQuery.value(4).toInt();
-    result.config.setsToWinMatch = gameQuery.value(5).toInt();
-    result.winnerPlayerId = gameQuery.value(6).toInt();
+    readGameColumns(gameQuery, result.id, result.playedAt, result.config, result.winnerPlayerId);
 
     QSqlQuery playersQuery(mDb);
     playersQuery.prepare(QStringLiteral("SELECT player_id, sets_won FROM game_players WHERE game_id = ? ORDER BY player_order"));
@@ -382,9 +455,23 @@ PlayerStatistics Database::getPlayerStatistics(int playerId) const
 {
     PlayerStatistics stats;
 
+    QSqlQuery gamesQuery(mDb);
+    gamesQuery.prepare(QStringLiteral(
+        "SELECT COUNT(*), SUM(CASE WHEN g.winner_player_id = gp.player_id THEN 1 ELSE 0 END) "
+        "FROM game_players gp JOIN games g ON g.id = gp.game_id WHERE gp.player_id = ?"));
+    gamesQuery.addBindValue(playerId);
+    if (gamesQuery.exec() && gamesQuery.next()) {
+        stats.gamesPlayed = gamesQuery.value(0).toInt();
+        stats.gamesWon = gamesQuery.value(1).toInt();
+    }
+
+    // Averages and checkouts only make sense for X01.
     QSqlQuery query(mDb);
-    query.prepare(QStringLiteral("SELECT sector, ring, is_checkout_attempt, is_successful_checkout FROM throws WHERE player_id = ?"));
+    query.prepare(QStringLiteral(
+        "SELECT t.sector, t.ring, t.is_checkout_attempt, t.is_successful_checkout FROM throws t "
+        "JOIN games g ON g.id = t.game_id WHERE t.player_id = ? AND g.game_type = ?"));
     query.addBindValue(playerId);
+    query.addBindValue(static_cast<int>(core::GameType::X01));
 
     if (!query.exec()) {
         return stats;

@@ -253,11 +253,11 @@ depends on all three.
 - [ ] Error handling pass: device disconnects mid-game, invalid throws, empty player list, etc. — partly done: invalid hits are rejected with a notice, an empty line-up can't start, a dropped board shows "connection lost – reconnecting…" and auto-reconnects while manual entry keeps working. Still open: anything beyond that, after testing with real hardware
 - [x] App icon, window title/metadata cleanup
 - [x] Decide packaging/deployment approach — target platforms in priority order (decided 2026-11-13): **macOS, iPad, iPhone, Windows, Android, Linux**; set up one by one, see the tasks below
-- [ ] macOS: self-contained `.app` (`macdeployqt`) and `.dmg`
+- [x] macOS: self-contained `.app` (`macdeployqt`) and `.dmg` -- `tools/package_macos.sh`
 - [ ] iPad / iPhone (iOS) -- builds (`tools/build_mobile.sh ios`); still to try on a device
-- [ ] Windows
+- [ ] Windows -- prepared (`tools/package_windows.ps1`), never built yet: needs a Windows PC
 - [ ] Android -- builds (`tools/build_mobile.sh android`); still to try on a device
-- [ ] Linux
+- [ ] Linux -- prepared (`tools/package_linux.sh`), never built yet: try on the Pi
 
 ### Implementation notes
 
@@ -275,6 +275,48 @@ depends on all three.
   - `BluetoothManager` asks for the Bluetooth permission (`QBluetoothPermission`) before scanning -- Android 12+ refuses to scan otherwise. Transport errors ("Bluetooth is turned off", "Bluetooth permission denied") now reach Settings (`DeviceController.lastError`); before, they were dropped, and a failed scan never ended.
   - Android's back button/gesture does what the page's back arrow does (`App.goBack()`, from `Main.qml`'s `onClosing`); on the home page it leaves the app. Before, it closed the app from any page.
   - Checked in the Android 16 emulator: starts, keeps clear of status and gesture bar, asks for the Bluetooth permission on the first search, back works. Not checked: real BLE connection to the Pi, the iOS app at all.
+- **macOS package** (2026-12-22): `tools/package_macos.sh` builds `build-macos/Dartomat-<version>.dmg` (the app plus a link to /Applications). It uses the official Qt in `~/Qt/6.11.1/macos` (with qtconnectivity added via aqtinstall), not Homebrew's: that one is Apple-Silicon-only and would drag Homebrew libraries into the bundle. The app is universal (arm64 + x86_64), ~150 MB unpacked, ~54 MB as .dmg.
+  - `macdeployqt` copies all of Qt's SQL drivers; all but SQLite are deleted again (they need database client libraries that aren't there, which is what its error messages about libpq/libiodbc/libmimerapi are about).
+  - Signed ad hoc by default: fine on this Mac, other Macs need right-click > Open the first time. `DARTOMAT_MAC_SIGN_IDENTITY` (Developer ID) and `DARTOMAT_NOTARY_PROFILE` make a version that opens everywhere -- needs a paid Apple developer account.
+  - Checked: signature verifies, the app starts from the mounted .dmg and loads only the Qt inside the bundle. Not checked: an Intel Mac, another Mac (Gatekeeper).
+- **Windows and Linux packages** (2026-12-22, written without either system at hand -- untested): install rules and CPack settings in `app/Packaging.cmake`.
+  - Windows: `tools/package_windows.ps1` (Visual Studio + Qt 6.11.1 msvc2022_64 with Qt Bluetooth) builds, then `cpack` makes `build-windows/packages/Dartomat-<version>-windows-x64.zip` and, if Inno Setup 6 is installed, a Setup .exe. Qt comes along via `qt_generate_deploy_qml_app_script` (windeployqt, without the SQL drivers besides SQLite), the Visual C++ runtime via `InstallRequiredSystemLibraries`. Icon and version details of the .exe from `app/windows/dartomat.rc.in`. Not signed: SmartScreen warns on first start.
+  - Linux: `tools/package_linux.sh [install]` makes a .deb (`build-linux/packages/`) that uses the distribution's Qt (needs >= 6.5: Debian 13, Raspberry Pi OS Bookworm+, Ubuntu 24.10+). Installs the program to /usr/bin, `app/linux/org.dartomat.app.desktop` and the icons (256 px PNG, SVG) into the hicolor theme; `main.cpp` sets the desktop file name so Wayland shows that icon. Dependencies: the Qt libraries via dpkg-shlibdeps, the QML modules and the SQLite driver listed by hand, BlueZ recommended. The install layout was checked on the Mac with a stand-in project; the .deb itself can only be made on Linux.
+
+---
+
+## Phase 9 — More Games (requested 2026-12-22, done 2026-12-22)
+
+Eight games instead of X01 only, chosen by the user: **X01** (now with a free starting score and a check-in rule), **Cricket**, **Around the Clock**, **Shanghai**, **Elimination**, **Highscore**, **Killer**, **Splitscore**. The rules are the common published ones (pub rules / Wikipedia, dart-o-mat-3000's game docs for Splitscore and the Around-the-Clock modes); see "Rules as implemented" below.
+
+### Tasks
+
+- [x] Decide which games and their rule options (the user's list)
+- [x] Generalize the game core: `core::Game` base class (turns, rounds, legs, sets, draws, undo), X01 as one of its games -- all old X01 tests pass unchanged
+- [x] Storage: game type and options per match (schema 2, migrated in place from 1 -- players and games are kept); history shows each game's type and options; statistics: games played/won for every game, averages and checkouts from X01 only
+- [x] Game selection when starting a new game (game + its options; the other games remember their last options, X01 starts from the defaults in Settings)
+- [x] Game screen per game: Cricket marks table, target and player notes (Killer number and lives, "Not in yet"...), the turn tile shows the target, marks, BUST, HALVED, SHANGHAI!, KILLER!...
+- [x] Tests: `test_games` (every game's rules, rounds, draws, undo), plus new cases in `test_game_controller` and `test_storage` (options round-trip, X01-only averages, migration from schema 1)
+
+### Rules as implemented
+
+- **X01**: any starting score 2-9999; straight/double/master **in** (darts before the opening double/treble don't count; a bust in that turn voids the opening too) and **out**. Leaving 1 under double or master out is a bust.
+- **Cricket**: 15-20 and bull; single/double/treble = 1/2/3 marks, outer/inner bull 1/2. *Standard*: extra marks on a closed number score while an opponent hasn't closed it; win = everything closed and no one has more points. *Cut-throat*: those points go to every opponent who hasn't closed the number; win = everything closed and no one has fewer points. *No score*: first to close everything. If everyone has closed everything without a winner (possible with 3+ players), the score decides.
+- **Around the Clock**: 1-20, then the bull (optional). Modes: any segment, fast (double 2 steps, treble 3; can't skip the bull), singles, doubles or trebles only (bull: inner bull for doubles/trebles, outer bull for singles). First to finish wins.
+- **Shanghai**: round n aims at n (7 rounds, 1-20 adjustable); only that number scores. Single + double + treble of it in one turn wins at once; otherwise most points after the last round.
+- **Elimination**: count up to exactly the target (101-501, default 301), straight out by default (double/master optional). Going over is a bust (back to the turn's start). Landing exactly on an opponent's score sends them back to 0 (stays so even if the turn later busts).
+- **Highscore**: most points after 10 rounds (1-30 adjustable).
+- **Killer**: random different numbers 1-20, 3 lives (1-9). Own double -> killer; a killer hitting another's double takes a life, their own double costs them a life. Players without lives are skipped; last one left wins. At least 2 players.
+- **Splitscore**: start with 40; targets 15, 16, any double (bullseye counts), 17, 18, any treble, 19, 20, bull. Hits on the target add their points; a turn without a hit halves the score (rounded down). Most points after the bull round.
+- Round games (Shanghai, Highscore, Splitscore) with a tie after the last round: the leg is a **draw** -- nobody gets it, and the next leg is played (starting player rotates).
+- Every game can be played over legs and sets (default: one leg; X01 keeps its own defaults).
+
+### Implementation notes
+
+- `core/game/Game.{h,cpp}`: the base. A game implements `onLegStart()`, `applyDart()`, optionally `onTurnStart()`/`onTurnComplete()`, and keeps its own state in one value (`GameWithRules<Rules>`), so undo is a snapshot of the common state plus that value per dart. Turn-end effects (halving, last round) run when the turn becomes complete, inside the dart that completes it -- so undoing that dart undoes them.
+- `core/game/Games.h` + one `.cpp` per game; `createGame(type)`. `GameEngine` stays as an alias of `X01Game`.
+- `GameController`: `startMatch(playerIds, gameType, options)` (old `startGame(...)` = X01), `rematch()`, properties `gameType`, `gameOptions`, `round`/`roundLimit`, `targetText`, `turnNote`, `cricketMarks`, `lastLegDrawn`; players carry `scoreText`, `detail`, `out`. The leg winner comes from the game (it isn't always the thrower).
+- QML: `GameOptionsEditor` (replaces `MatchConfigEditor`, also used for the X01 defaults in Settings), `CricketBoard`, game texts in `Theme` (`gameTypeName`, `gameRules`, `gameDescription`, `defaultGameOptions`).
 
 ---
 
