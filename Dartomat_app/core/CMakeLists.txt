@@ -23,6 +23,8 @@ add_library(DartomatCore STATIC
     scoring/ScoringEngine.h
     scoring/Score.cpp
     scoring/Score.h
+    tournament/Tournament.cpp
+    tournament/Tournament.h
 )
 
 target_include_directories(DartomatCore PUBLIC

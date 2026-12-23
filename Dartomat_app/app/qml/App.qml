@@ -39,6 +39,7 @@ Item {
             onNewGameClicked: stack.push(playersPage)
             onResumeGameClicked: stack.push(gamePage)
             onStatisticsClicked: stack.push(statisticsPage)
+            onTournamentsClicked: stack.push(tournamentsPage)
             onSettingsClicked: stack.push(settingsPage)
         }
     }
@@ -56,8 +57,45 @@ Item {
     Component {
         id: gamePage
         GamePage {
-            onBackClicked: stack.popToIndex(0)
+            // A tournament match goes back to its tournament, anything
+            // else home.
+            onBackClicked: {
+                const below = stack.depth >= 2 ? stack.get(stack.depth - 2) : null
+                if (below && below.objectName === "tournamentPage")
+                    stack.pop()
+                else
+                    stack.popToIndex(0)
+            }
             onSettingsClicked: stack.push(settingsPage)
+        }
+    }
+
+    Component {
+        id: tournamentsPage
+        TournamentsPage {
+            onBackClicked: stack.pop()
+            onNewTournamentClicked: stack.push(tournamentSetupPage)
+            onTournamentOpened: stack.push(tournamentPage)
+        }
+    }
+
+    Component {
+        id: tournamentSetupPage
+        TournamentSetupPage {
+            onBackClicked: stack.pop()
+            // Replace, so "back" from the tournament returns to the list.
+            onTournamentCreated: stack.replace(tournamentPage)
+        }
+    }
+
+    Component {
+        id: tournamentPage
+        TournamentPage {
+            onBackClicked: {
+                TournamentController.closeTournament()
+                stack.pop()
+            }
+            onMatchStarted: stack.push(gamePage)
         }
     }
 

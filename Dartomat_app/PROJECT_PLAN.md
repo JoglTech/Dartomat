@@ -336,6 +336,20 @@ Eight games instead of X01 only, chosen by the user: **X01** (now with a free st
 - [x] Board accuracy on the statistics page: share of darts the board recognized right, over all saved games. Every saved dart has a source (schema 3, `throws.source`, migrated in place from 1 and 2): `Board` (detected and kept), `Corrected` (changed, or entered by hand while a real board -- not the simulator -- was connected; misses entered by hand don't count, they are mostly bounce-outs), `Manual` (no board), `Unknown` (saved before). Accuracy = Board / (Board + Corrected); unsaved (abandoned) games don't count
 - [x] One desktop variant: the detection with cameras on the computer is part of every Mac/Windows/Linux app, switched on in the settings ("Detect darts with cameras on this computer", off by default); see the detection plan
 
+## Phase 10 — Local Tournaments (requested 2026-12-23, done 2026-12-23)
+
+Offline tournaments on one device; the online ideas (player cards, XP, achievements, seasons) wait for the online mode, to be discussed next.
+
+- [x] Formats (`core::Tournament`, `core/tournament/`):
+  - **Knockout**: single elimination, standard seeding (1 v 8, 4 v 5, 2 v 7, 3 v 6); a field that isn't a power of two gives the top seeds a bye. 3-64 players
+  - **League**: round robin (circle method), everybody once, nobody twice on a matchday. 3-64 players
+  - **Groups + knockout**: groups drawn in snake order by seed (each group at least 3), round robin, the best N of each group go to a knockout; group winners first, so a winner meets another group's runner-up. At least 6 players
+  - Tables: 2 points per win; level on points, the leg difference, then legs won, then their match, then the seed. Every match has a winner (games played to a won match, drawn legs are replayed by the game itself)
+- [x] Every match is a normal game of the tournament's game and options, played on the game page (bull-off if switched on) and saved like any other game, so it counts in the statistics. The result (winner, legs -- sets if more than one) is taken over when the game is saved (`TournamentController`, connected to `GameController::matchSaved`); any other game started in between (a rematch, a new game) isn't taken over
+- [x] Storage (schema 4, migrated in place from 1-3): `tournaments` (name, format, groups, game config), `tournament_players` (seed order), `tournament_results` (in the order recorded). The schedule isn't stored: it is rebuilt from the player count, the settings and the replayed results
+- [x] UI: "Tournaments" on the home page; list with progress and winners plus a hall of fame (titles per player); new tournament (name, format, groups, random draw or seeded in the order picked, game and options); tournament page with up next (Play), all matches, group tables (qualifying places marked) and the bracket (with byes and connecting lines); the winner glows green. After a tournament match the game page leads back to the tournament instead of offering a rematch. Deleting a tournament keeps its games
+- [x] Tests: `test_tournament` (schedules, byes, advancing, tie-breaks, refused setups, rebuild by replay), `test_tournament_controller` (whole tournaments played through the real `GameController`, other games in between, reload), `test_storage` (round trip, migration from 3)
+
 ---
 
 ## Notes

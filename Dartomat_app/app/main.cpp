@@ -11,6 +11,7 @@
 #include "app/controllers/PlayerController.h"
 #include "app/controllers/SettingsController.h"
 #include "app/controllers/StatisticsController.h"
+#include "app/controllers/TournamentController.h"
 #include "storage/Database.h"
 
 using namespace dartomat;
@@ -51,12 +52,14 @@ int main(int argc, char *argv[])
     app::StatisticsController statisticsController(&database);
     app::GameController gameController(&database);
     app::DeviceController deviceController(&settingsController);
+    app::TournamentController tournamentController(&database, &gameController);
 
     app::SettingsController::setInstance(&settingsController);
     app::PlayerController::setInstance(&playerController);
     app::StatisticsController::setInstance(&statisticsController);
     app::GameController::setInstance(&gameController);
     app::DeviceController::setInstance(&deviceController);
+    app::TournamentController::setInstance(&tournamentController);
 
     // Board hits go straight into the game -- no QML involvement.
     QObject::connect(&deviceController, &app::DeviceController::hitReceived,
@@ -80,6 +83,11 @@ int main(int argc, char *argv[])
                      &statisticsController, &app::StatisticsController::notifyDataChanged);
     QObject::connect(&playerController, &app::PlayerController::playersChanged,
                      &statisticsController, &app::StatisticsController::notifyDataChanged);
+    // Tournaments show player names: a rename shows there too.
+    QObject::connect(&playerController, &app::PlayerController::playersChanged,
+                     &tournamentController, &app::TournamentController::tournamentsChanged);
+    QObject::connect(&playerController, &app::PlayerController::playersChanged,
+                     &tournamentController, &app::TournamentController::currentChanged);
 
     QQmlApplicationEngine engine;
     engine.loadFromModule("Dartomat", "Main");

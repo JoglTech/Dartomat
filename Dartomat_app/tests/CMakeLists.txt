@@ -8,6 +8,10 @@ add_executable(test_games test_games.cpp)
 target_link_libraries(test_games PRIVATE DartomatCore)
 add_test(NAME test_games COMMAND test_games)
 
+add_executable(test_tournament test_tournament.cpp)
+target_link_libraries(test_tournament PRIVATE DartomatCore)
+add_test(NAME test_tournament COMMAND test_tournament)
+
 add_executable(test_scoring test_scoring.cpp)
 target_link_libraries(test_scoring PRIVATE DartomatCore)
 add_test(NAME test_scoring COMMAND test_scoring)
@@ -32,6 +36,19 @@ add_executable(test_game_controller
 set_target_properties(test_game_controller PROPERTIES AUTOMOC ON)
 target_link_libraries(test_game_controller PRIVATE DartomatStorage Qt6::Core Qt6::Qml)
 add_test(NAME test_game_controller COMMAND test_game_controller)
+
+# Tournaments played through the real GameController.
+find_package(Qt6 REQUIRED COMPONENTS Test)
+add_executable(test_tournament_controller
+    test_tournament_controller.cpp
+    ${PROJECT_SOURCE_DIR}/app/controllers/GameController.cpp
+    ${PROJECT_SOURCE_DIR}/app/controllers/GameController.h
+    ${PROJECT_SOURCE_DIR}/app/controllers/TournamentController.cpp
+    ${PROJECT_SOURCE_DIR}/app/controllers/TournamentController.h
+)
+set_target_properties(test_tournament_controller PROPERTIES AUTOMOC ON)
+target_link_libraries(test_tournament_controller PRIVATE DartomatStorage Qt6::Core Qt6::Qml Qt6::Test)
+add_test(NAME test_tournament_controller COMMAND test_tournament_controller)
 
 # DeviceManager with the simulated board only -- no Bluetooth hardware or
 # OS permissions involved.

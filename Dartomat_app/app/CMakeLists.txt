@@ -33,6 +33,8 @@ qt_add_executable(Dartomat
     controllers/SettingsController.h
     controllers/PlayerController.cpp
     controllers/PlayerController.h
+    controllers/TournamentController.cpp
+    controllers/TournamentController.h
 )
 
 # Used by app/Info.plist.in and app/ios/Info.plist.in (CMake substitutes these as ${VAR} when
@@ -139,6 +141,9 @@ qt_add_qml_module(Dartomat
         qml/pages/PlayersPage.qml
         qml/pages/StatisticsPage.qml
         qml/pages/SettingsPage.qml
+        qml/pages/TournamentsPage.qml
+        qml/pages/TournamentSetupPage.qml
+        qml/pages/TournamentPage.qml
         qml/components/Dartboard.qml
         qml/components/ScoreDisplay.qml
         qml/components/TurnDarts.qml

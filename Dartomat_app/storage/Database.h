@@ -90,6 +90,33 @@ struct PlayerStatistics
     double checkoutPercentage = 0.0; // 0 if checkoutAttempts == 0
 };
 
+// A local tournament as saved: who plays (in seed order), how, and the
+// results in the order they were recorded. The schedule itself isn't stored
+// -- core::Tournament rebuilds it from these.
+struct StoredTournamentResult
+{
+    int matchNumber = 0;
+    int winnerSeed = 0; // index into StoredTournament::playerIds
+    int scoreA = 0;
+    int scoreB = 0;
+    int gameId = -1;
+};
+
+struct StoredTournament
+{
+    int id = 0;
+    std::string name;
+    std::string createdAt; // ISO 8601, UTC
+    int format = 0;        // core::TournamentFormat
+    int groupCount = 0;
+    int advancePerGroup = 0;
+    core::GameConfig config; // every match is played with this
+    std::vector<int> playerIds; // seed order
+    std::vector<StoredTournamentResult> results;
+    bool finished = false;
+    int winnerPlayerId = -1;
+};
+
 // Persists players, completed games and their throw history, and computes
 // basic per-player statistics from that history. Uses SQLite (via Qt SQL)
 // internally, but its public API is deliberately plain std:: types, not
@@ -134,6 +161,16 @@ public:
 
     // Every game the player took part in, oldest first, with all throws.
     std::vector<GameResult> getPlayerGames(int playerId) const;
+
+    // Tournaments
+    // Returns the new tournament's id (results are ignored), or -1.
+    int addTournament(const StoredTournament &tournament);
+    bool addTournamentResult(int tournamentId, const StoredTournamentResult &result);
+    bool setTournamentWinner(int tournamentId, int winnerPlayerId);
+    bool removeTournament(int tournamentId);
+    std::optional<StoredTournament> getTournament(int tournamentId) const;
+    // Newest first, with their results.
+    std::vector<StoredTournament> getTournaments() const;
 
 private:
     bool ensureSchema();

@@ -9,6 +9,7 @@ Page {
     signal newGameClicked()
     signal resumeGameClicked()
     signal statisticsClicked()
+    signal tournamentsClicked()
     signal settingsClicked()
 
     readonly property bool wide: width >= Theme.wideBreakpoint
@@ -74,6 +75,11 @@ Page {
                 kind: root.hasRunningGame ? AppButton.Secondary : AppButton.Primary
                 text: qsTr("New game")
                 onClicked: root.newGameClicked()
+            }
+            AppButton {
+                Layout.fillWidth: true
+                text: qsTr("Tournaments")
+                onClicked: root.tournamentsClicked()
             }
             AppButton {
                 Layout.fillWidth: true

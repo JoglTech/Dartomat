@@ -82,7 +82,9 @@ Page {
                 : ""
             return [leg, round].filter((part) => part !== "").join(" · ")
         }
-        subtitle: Theme.gameDescription(root.gameType, GameController.gameOptions)
+        subtitle: TournamentController.playingMatch && TournamentController.activeMatchTitle !== ""
+            ? TournamentController.activeMatchTitle + " · " + Theme.gameDescription(root.gameType, GameController.gameOptions)
+            : Theme.gameDescription(root.gameType, GameController.gameOptions)
         onBackClicked: root.backClicked()
 
         ConnectionIndicator {
@@ -605,6 +607,7 @@ Page {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
                     visible: resultOverlay.matchDone && !GameController.awaitingConfirmation
+                        && !TournamentController.playingMatch
                     text: qsTr("Home")
                     onClicked: root.backClicked()
                 }
@@ -612,9 +615,20 @@ Page {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
                     visible: resultOverlay.matchDone && !GameController.awaitingConfirmation
+                        && !TournamentController.playingMatch
                     kind: AppButton.Primary
                     text: qsTr("Rematch")
                     onClicked: root.rematch()
+                }
+                // A tournament match: on to the tournament, no rematch.
+                AppButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    visible: resultOverlay.matchDone && !GameController.awaitingConfirmation
+                        && TournamentController.playingMatch
+                    kind: AppButton.Primary
+                    text: qsTr("Back to tournament")
+                    onClicked: root.backClicked()
                 }
             }
         }

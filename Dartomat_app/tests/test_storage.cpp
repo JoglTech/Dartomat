@@ -339,6 +339,9 @@ void testMigrationFromVersion2()
         old.open();
         QSqlQuery query(old);
         expect(query.exec(QStringLiteral("ALTER TABLE throws DROP COLUMN source"))
+                   && query.exec(QStringLiteral("DROP TABLE tournament_results"))
+                   && query.exec(QStringLiteral("DROP TABLE tournament_players"))
+                   && query.exec(QStringLiteral("DROP TABLE tournaments"))
                    && query.exec(QStringLiteral("UPDATE schema_info SET version = 2")),
                "version 2: the source column taken out");
         old.close();
@@ -352,8 +355,101 @@ void testMigrationFromVersion2()
         const auto details = db.getGameDetails(history[0].id);
         expect(details && details->throws.size() == 1 && details->throws[0].source == DartSource::Unknown,
                "and the throws, source unknown");
+        StoredTournament tournament;
+        tournament.name = "Cup";
+        tournament.playerIds = { db.getAllPlayers().front().id };
+        expect(db.addTournament(tournament) > 0, "a migrated database takes tournaments");
     }
     QFile::remove(path);
+}
+
+void testMigrationFromVersion3()
+{
+    const QString path = QDir::tempPath() + QStringLiteral("/dartomat_test_migration3_%1.sqlite").arg(QCoreApplication::applicationPid());
+    QFile::remove(path);
+    {
+        Database db;
+        db.open(path.toStdString());
+        db.addPlayer("Alice");
+    }
+    {
+        QSqlDatabase old = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("v3"));
+        old.setDatabaseName(path);
+        old.open();
+        QSqlQuery query(old);
+        expect(query.exec(QStringLiteral("DROP TABLE tournament_results"))
+                   && query.exec(QStringLiteral("DROP TABLE tournament_players"))
+                   && query.exec(QStringLiteral("DROP TABLE tournaments"))
+                   && query.exec(QStringLiteral("UPDATE schema_info SET version = 3")),
+               "version 3: no tournament tables");
+        old.close();
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("v3"));
+    {
+        Database db;
+        expect(db.open(path.toStdString()), "a version 3 database opens");
+        expect(db.getAllPlayers().size() == 1, "the migration keeps the players");
+        expect(db.getTournaments().empty(), "no tournaments yet");
+        StoredTournament tournament;
+        tournament.name = "Cup";
+        tournament.playerIds = { db.getAllPlayers().front().id };
+        expect(db.addTournament(tournament) > 0, "and tournaments can be added");
+    }
+    QFile::remove(path);
+}
+
+void testTournamentRoundTrip()
+{
+    Database db;
+    db.open(":memory:");
+    const int alice = db.addPlayer("Alice");
+    const int bob = db.addPlayer("Bob");
+    const int carol = db.addPlayer("Carol");
+
+    StoredTournament tournament;
+    tournament.name = "Christmas Cup";
+    tournament.format = 2;
+    tournament.groupCount = 2;
+    tournament.advancePerGroup = 1;
+    tournament.config.type = GameType::Cricket;
+    tournament.config.cricketMode = CricketMode::CutThroat;
+    tournament.config.legsToWinSet = 3;
+    tournament.playerIds = { carol, alice, bob };
+    const int id = db.addTournament(tournament);
+    expect(id > 0, "a tournament is added");
+
+    expect(db.addTournamentResult(id, { 2, 1, 3, 1, 17 }), "a result is added");
+    expect(db.addTournamentResult(id, { 0, 0, 0, 3, -1 }), "a result without a game is added");
+
+    auto stored = db.getTournament(id);
+    expect(stored.has_value(), "the tournament is read back");
+    expect(stored->name == "Christmas Cup" && stored->format == 2 && stored->groupCount == 2
+               && stored->advancePerGroup == 1,
+           "name and format");
+    expect(stored->config.type == GameType::Cricket && stored->config.cricketMode == CricketMode::CutThroat
+               && stored->config.legsToWinSet == 3,
+           "the game and its options");
+    expect(stored->playerIds == std::vector<int>({ carol, alice, bob }), "players in seed order");
+    expect(stored->results.size() == 2 && stored->results[0].matchNumber == 2 && stored->results[0].gameId == 17
+               && stored->results[1].matchNumber == 0 && stored->results[1].gameId == -1
+               && stored->results[1].scoreB == 3,
+           "results in the order they were recorded");
+    expect(!stored->finished && stored->winnerPlayerId == -1, "not finished yet");
+
+    expect(db.setTournamentWinner(id, alice), "the winner is set");
+    stored = db.getTournament(id);
+    expect(stored->finished && stored->winnerPlayerId == alice, "finished, with its winner");
+
+    StoredTournament second;
+    second.name = "Second";
+    second.playerIds = { alice, bob, carol };
+    const int secondId = db.addTournament(second);
+    const auto all = db.getTournaments();
+    expect(all.size() == 2 && all[0].id == secondId, "newest first");
+
+    expect(db.removeTournament(id), "a tournament is removed");
+    expect(!db.getTournament(id).has_value() && db.getTournaments().size() == 1, "and gone");
+    expect(!db.removeTournament(id), "not twice");
 }
 
 void testDartSourcesAndBoardAccuracy()
@@ -401,6 +497,8 @@ int main(int argc, char *argv[])
     testOtherGamesRoundTrip();
     testMigrationFromVersion1();
     testMigrationFromVersion2();
+    testMigrationFromVersion3();
+    testTournamentRoundTrip();
     testDartSourcesAndBoardAccuracy();
     testDataPersistsAcrossReopen();
 

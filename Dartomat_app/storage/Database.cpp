@@ -21,7 +21,42 @@ std::atomic<int> gNextConnectionId{0};
 //   1: X01 only
 //   2: games.game_type and games.options (JSON with the game's options)
 //   3: throws.source (DartSource)
-constexpr int kSchemaVersion = 3;
+//   4: tournaments, tournament_players, tournament_results
+constexpr int kSchemaVersion = 4;
+
+// The tournament tables (version 4), also added to older databases.
+const QStringList &tournamentTableStatements()
+{
+    static const QStringList statements = {
+        QStringLiteral("CREATE TABLE IF NOT EXISTS tournaments ("
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                        "name TEXT NOT NULL,"
+                        "created_at TEXT NOT NULL,"
+                        "format INTEGER NOT NULL,"
+                        "group_count INTEGER NOT NULL,"
+                        "advance_per_group INTEGER NOT NULL,"
+                        "game_type INTEGER NOT NULL,"
+                        "starting_score INTEGER NOT NULL,"
+                        "checkout_rule INTEGER NOT NULL,"
+                        "legs_to_win_set INTEGER NOT NULL,"
+                        "sets_to_win_match INTEGER NOT NULL,"
+                        "options TEXT NOT NULL DEFAULT '',"
+                        "winner_player_id INTEGER)"),
+        QStringLiteral("CREATE TABLE IF NOT EXISTS tournament_players ("
+                        "tournament_id INTEGER NOT NULL REFERENCES tournaments(id),"
+                        "seed INTEGER NOT NULL,"
+                        "player_id INTEGER NOT NULL REFERENCES players(id))"),
+        QStringLiteral("CREATE TABLE IF NOT EXISTS tournament_results ("
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                        "tournament_id INTEGER NOT NULL REFERENCES tournaments(id),"
+                        "match_number INTEGER NOT NULL,"
+                        "winner_seed INTEGER NOT NULL,"
+                        "score_a INTEGER NOT NULL,"
+                        "score_b INTEGER NOT NULL,"
+                        "game_id INTEGER)"),
+    };
+    return statements;
+}
 
 constexpr auto kGameColumns = "id, played_at, game_type, starting_score, checkout_rule, legs_to_win_set, "
                               "sets_to_win_match, winner_player_id, options";
@@ -157,17 +192,24 @@ bool Database::ensureSchema()
         return true;
     }
 
-    if (storedVersion == 1 || storedVersion == 2) {
+    if (storedVersion >= 1 && storedVersion <= 3) {
         // The new columns' defaults describe the older games exactly: X01
-        // only (1), where the darts came from unknown (1, 2).
+        // only (1), where the darts came from unknown (1, 2); no
+        // tournaments yet (1-3).
         mDb.transaction();
         bool migrated = true;
         if (storedVersion == 1) {
             migrated = query.exec(QStringLiteral("ALTER TABLE games ADD COLUMN game_type INTEGER NOT NULL DEFAULT 0"))
                 && query.exec(QStringLiteral("ALTER TABLE games ADD COLUMN options TEXT NOT NULL DEFAULT ''"));
         }
+        if (storedVersion <= 2) {
+            migrated = migrated
+                && query.exec(QStringLiteral("ALTER TABLE throws ADD COLUMN source INTEGER NOT NULL DEFAULT 0"));
+        }
+        for (const QString &statement : tournamentTableStatements()) {
+            migrated = migrated && query.exec(statement);
+        }
         migrated = migrated
-            && query.exec(QStringLiteral("ALTER TABLE throws ADD COLUMN source INTEGER NOT NULL DEFAULT 0"))
             && query.exec(QStringLiteral("UPDATE schema_info SET version = %1").arg(kSchemaVersion));
         if (migrated && mDb.commit()) {
             return true;
@@ -177,6 +219,9 @@ bool Database::ensureSchema()
     }
 
     static const QStringList kDropStatements = {
+        QStringLiteral("DROP TABLE IF EXISTS tournament_results"),
+        QStringLiteral("DROP TABLE IF EXISTS tournament_players"),
+        QStringLiteral("DROP TABLE IF EXISTS tournaments"),
         QStringLiteral("DROP TABLE IF EXISTS throws"),
         QStringLiteral("DROP TABLE IF EXISTS game_players"),
         QStringLiteral("DROP TABLE IF EXISTS games"),
@@ -223,7 +268,7 @@ bool Database::ensureSchema()
                         "is_successful_checkout INTEGER NOT NULL,"
                         "source INTEGER NOT NULL DEFAULT 0)"),
     };
-    for (const QString &statement : kCreateStatements) {
+    for (const QString &statement : kCreateStatements + tournamentTableStatements()) {
         if (!query.exec(statement)) {
             return false;
         }
@@ -558,6 +603,173 @@ PlayerStatistics Database::getPlayerStatistics(int playerId) const
     }
 
     return stats;
+}
+
+// --- Tournaments -------------------------------------------------------------
+
+int Database::addTournament(const StoredTournament &tournament)
+{
+    if (!mDb.isOpen()) {
+        return -1;
+    }
+    mDb.transaction();
+
+    QSqlQuery query(mDb);
+    query.prepare(QStringLiteral(
+        "INSERT INTO tournaments (name, created_at, format, group_count, advance_per_group, game_type, "
+        "starting_score, checkout_rule, legs_to_win_set, sets_to_win_match, options) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+    query.addBindValue(QString::fromStdString(tournament.name));
+    query.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+    query.addBindValue(tournament.format);
+    query.addBindValue(tournament.groupCount);
+    query.addBindValue(tournament.advancePerGroup);
+    query.addBindValue(static_cast<int>(tournament.config.type));
+    query.addBindValue(tournament.config.startingScore);
+    query.addBindValue(static_cast<int>(tournament.config.checkoutRule));
+    query.addBindValue(tournament.config.legsToWinSet);
+    query.addBindValue(tournament.config.setsToWinMatch);
+    query.addBindValue(encodeOptions(tournament.config));
+    if (!query.exec()) {
+        mDb.rollback();
+        return -1;
+    }
+    const int id = query.lastInsertId().toInt();
+
+    for (std::size_t seed = 0; seed < tournament.playerIds.size(); ++seed) {
+        QSqlQuery playerQuery(mDb);
+        playerQuery.prepare(QStringLiteral(
+            "INSERT INTO tournament_players (tournament_id, seed, player_id) VALUES (?, ?, ?)"));
+        playerQuery.addBindValue(id);
+        playerQuery.addBindValue(static_cast<int>(seed));
+        playerQuery.addBindValue(tournament.playerIds[seed]);
+        if (!playerQuery.exec()) {
+            mDb.rollback();
+            return -1;
+        }
+    }
+    return mDb.commit() ? id : -1;
+}
+
+bool Database::addTournamentResult(int tournamentId, const StoredTournamentResult &result)
+{
+    QSqlQuery query(mDb);
+    query.prepare(QStringLiteral(
+        "INSERT INTO tournament_results (tournament_id, match_number, winner_seed, score_a, score_b, game_id) "
+        "VALUES (?, ?, ?, ?, ?, ?)"));
+    query.addBindValue(tournamentId);
+    query.addBindValue(result.matchNumber);
+    query.addBindValue(result.winnerSeed);
+    query.addBindValue(result.scoreA);
+    query.addBindValue(result.scoreB);
+    query.addBindValue(result.gameId >= 0 ? QVariant(result.gameId) : QVariant(QMetaType(QMetaType::Int)));
+    return query.exec();
+}
+
+bool Database::setTournamentWinner(int tournamentId, int winnerPlayerId)
+{
+    QSqlQuery query(mDb);
+    query.prepare(QStringLiteral("UPDATE tournaments SET winner_player_id = ? WHERE id = ?"));
+    query.addBindValue(winnerPlayerId);
+    query.addBindValue(tournamentId);
+    return query.exec() && query.numRowsAffected() > 0;
+}
+
+bool Database::removeTournament(int tournamentId)
+{
+    // The games played in it stay: they are normal games of the history.
+    mDb.transaction();
+    QSqlQuery query(mDb);
+    bool removed = true;
+    for (const QString &table : { QStringLiteral("tournament_results"), QStringLiteral("tournament_players") }) {
+        query.prepare(QStringLiteral("DELETE FROM %1 WHERE tournament_id = ?").arg(table));
+        query.addBindValue(tournamentId);
+        removed = removed && query.exec();
+    }
+    query.prepare(QStringLiteral("DELETE FROM tournaments WHERE id = ?"));
+    query.addBindValue(tournamentId);
+    removed = removed && query.exec() && query.numRowsAffected() > 0;
+    if (removed && mDb.commit()) {
+        return true;
+    }
+    mDb.rollback();
+    return false;
+}
+
+namespace {
+
+constexpr auto kTournamentColumns = "id, name, created_at, format, group_count, advance_per_group, game_type, "
+                                    "starting_score, checkout_rule, legs_to_win_set, sets_to_win_match, options, "
+                                    "winner_player_id";
+
+StoredTournament readTournament(const QSqlDatabase &db, const QSqlQuery &row)
+{
+    StoredTournament tournament;
+    tournament.id = row.value(0).toInt();
+    tournament.name = row.value(1).toString().toStdString();
+    tournament.createdAt = row.value(2).toString().toStdString();
+    tournament.format = row.value(3).toInt();
+    tournament.groupCount = row.value(4).toInt();
+    tournament.advancePerGroup = row.value(5).toInt();
+    tournament.config.type = static_cast<core::GameType>(row.value(6).toInt());
+    tournament.config.startingScore = row.value(7).toInt();
+    tournament.config.checkoutRule = static_cast<core::CheckoutRule>(row.value(8).toInt());
+    tournament.config.legsToWinSet = row.value(9).toInt();
+    tournament.config.setsToWinMatch = row.value(10).toInt();
+    decodeOptions(row.value(11).toString(), tournament.config);
+    tournament.finished = !row.value(12).isNull();
+    tournament.winnerPlayerId = tournament.finished ? row.value(12).toInt() : -1;
+
+    QSqlQuery players(db);
+    players.prepare(QStringLiteral("SELECT player_id FROM tournament_players WHERE tournament_id = ? ORDER BY seed"));
+    players.addBindValue(tournament.id);
+    players.exec();
+    while (players.next()) {
+        tournament.playerIds.push_back(players.value(0).toInt());
+    }
+
+    QSqlQuery results(db);
+    results.prepare(QStringLiteral(
+        "SELECT match_number, winner_seed, score_a, score_b, game_id FROM tournament_results "
+        "WHERE tournament_id = ? ORDER BY id"));
+    results.addBindValue(tournament.id);
+    results.exec();
+    while (results.next()) {
+        StoredTournamentResult result;
+        result.matchNumber = results.value(0).toInt();
+        result.winnerSeed = results.value(1).toInt();
+        result.scoreA = results.value(2).toInt();
+        result.scoreB = results.value(3).toInt();
+        result.gameId = results.value(4).isNull() ? -1 : results.value(4).toInt();
+        tournament.results.push_back(result);
+    }
+    return tournament;
+}
+
+} // namespace
+
+std::optional<StoredTournament> Database::getTournament(int tournamentId) const
+{
+    QSqlQuery query(mDb);
+    query.prepare(QStringLiteral("SELECT %1 FROM tournaments WHERE id = ?").arg(QLatin1StringView(kTournamentColumns)));
+    query.addBindValue(tournamentId);
+    if (!query.exec() || !query.next()) {
+        return std::nullopt;
+    }
+    return readTournament(mDb, query);
+}
+
+std::vector<StoredTournament> Database::getTournaments() const
+{
+    std::vector<StoredTournament> tournaments;
+    QSqlQuery query(mDb);
+    if (!query.exec(QStringLiteral("SELECT %1 FROM tournaments ORDER BY id DESC").arg(QLatin1StringView(kTournamentColumns)))) {
+        return tournaments;
+    }
+    while (query.next()) {
+        tournaments.push_back(readTournament(mDb, query));
+    }
+    return tournaments;
 }
 
 } // namespace dartomat::storage
