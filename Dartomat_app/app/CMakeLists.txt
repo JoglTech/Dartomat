@@ -142,6 +142,7 @@ qt_add_qml_module(Dartomat
         qml/components/Dartboard.qml
         qml/components/ScoreDisplay.qml
         qml/components/TurnDarts.qml
+        qml/components/GlowFrame.qml
         qml/components/PlayerCard.qml
         qml/components/ConnectionIndicator.qml
         qml/components/Keypad.qml

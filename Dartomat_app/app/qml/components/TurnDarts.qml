@@ -15,6 +15,8 @@ Item {
     // The turn is over (3 darts or bust) and waits for "Next".
     property bool turnComplete: false
     property bool bust: false
+    // This turn won the leg (a checkout in X01): the total glows green.
+    property bool checkout: false
     // A remark on the turn from the game; shown instead of the total.
     property string note: ""
     // Shown instead of the total when set (e.g. the target), with its label.
@@ -105,12 +107,20 @@ Item {
             Layout.fillHeight: true
             Layout.preferredWidth: 1
             radius: Theme.radius
-            readonly property bool noted: root.bust || root.note !== ""
-            color: root.bust || root.note === "HALVED" ? Qt.darker(Theme.colors.warning, 1.6)
+            readonly property bool noted: root.bust || root.checkout || root.note !== ""
+            color: root.checkout ? Qt.darker(Theme.colors.success, 1.45)
+                : root.bust || root.note === "HALVED" ? Qt.darker(Theme.colors.warning, 1.6)
                 : root.note !== "" ? Qt.darker(Theme.colors.primary, 1.5) : Theme.colors.surface
-            border.width: root.turnComplete ? 2 : 1
-            border.color: root.bust ? Theme.colors.warning
+            border.width: root.turnComplete || root.checkout ? 2 : 1
+            border.color: root.checkout ? Theme.colors.success
+                : root.bust ? Theme.colors.warning
                 : root.turnComplete ? Theme.colors.primary : Theme.colors.border
+
+            GlowFrame {
+                active: root.checkout
+                color: Theme.colors.success
+                spread: 6
+            }
 
             ColumnLayout {
                 anchors.fill: parent
@@ -120,7 +130,8 @@ Item {
                 Label {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
-                    text: root.bust ? qsTr("BUST")
+                    text: root.checkout ? qsTr("CHECKOUT")
+                        : root.bust ? qsTr("BUST")
                         : root.note !== "" ? root.note
                         : root.summaryValue !== "" ? root.summaryValue : root.turnTotal
                     color: summaryTile.noted ? "#ffffff" : Theme.colors.text
@@ -135,7 +146,8 @@ Item {
                 Label {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
-                    text: root.turnComplete ? qsTr("press Next")
+                    text: root.checkout ? qsTr("%1 points").arg(root.turnTotal)
+                        : root.turnComplete ? qsTr("press Next")
                         : root.note !== "" || root.summaryValue === "" ? qsTr("Turn") : root.summaryLabel
                     color: summaryTile.noted ? "#ffffff" : root.turnComplete ? Theme.colors.text : Theme.colors.textMuted
                     font.pixelSize: root.compact ? Theme.fonts.sizeSmall : Theme.fonts.sizeMedium

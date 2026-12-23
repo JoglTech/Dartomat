@@ -23,17 +23,27 @@ option(DARTOMAT_BUILD_APP "Build the Dartomat app" ON)
 option(DARTOMAT_BUILD_DETECTION "Build the dart detection (Raspberry Pi)" OFF)
 option(DARTOMAT_BUILD_TESTS "Build the test suites" ON)
 # All-in-one mode: the app runs the detection itself with cameras on the same
-# computer (Mac, Windows, Linux), switched on in its settings. Part of every
-# desktop app; needs OpenCV like the detection.
+# computer, switched on in its settings. Part of every desktop app (Mac,
+# Windows, Linux) -- not a choice, so there is one variant only (a normal
+# variable: it also overrides an OFF left in older build folders' caches).
+# Needs OpenCV 4 like the detection.
+unset(DARTOMAT_WITH_LOCAL_DETECTION CACHE) # the old option, left in older build folders
 if(IOS OR ANDROID)
-    set(dartomat_local_detection_default OFF)
+    set(DARTOMAT_WITH_LOCAL_DETECTION OFF)
 else()
-    set(dartomat_local_detection_default ON)
-endif()
-option(DARTOMAT_WITH_LOCAL_DETECTION "Build the detection into the app" ${dartomat_local_detection_default})
-
-if(DARTOMAT_WITH_LOCAL_DETECTION AND (IOS OR ANDROID))
-    message(FATAL_ERROR "DARTOMAT_WITH_LOCAL_DETECTION is for Mac, Windows and Linux only")
+    set(DARTOMAT_WITH_LOCAL_DETECTION ON)
+    # Where to find OpenCV 4 unless told: the small one of
+    # Dartomat_detection/setup/build_opencv.sh(.ps1) if it was built, else
+    # Homebrew's opencv@4 (its plain "opencv" is version 5).
+    if(NOT OpenCV_DIR)
+        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/build-deps/opencv/lib/cmake/opencv4/OpenCVConfig.cmake")
+            set(OpenCV_DIR "${CMAKE_CURRENT_SOURCE_DIR}/build-deps/opencv/lib/cmake/opencv4")
+        elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/build-deps/opencv/OpenCVConfig.cmake")
+            set(OpenCV_DIR "${CMAKE_CURRENT_SOURCE_DIR}/build-deps/opencv")
+        elseif(APPLE AND EXISTS "/opt/homebrew/opt/opencv@4")
+            list(APPEND CMAKE_PREFIX_PATH "/opt/homebrew/opt/opencv@4")
+        endif()
+    endif()
 endif()
 
 if(DARTOMAT_BUILD_TESTS)

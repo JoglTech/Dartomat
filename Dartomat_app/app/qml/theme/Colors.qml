@@ -25,9 +25,15 @@ QtObject {
     readonly property color text: dark ? "#f2f4f8" : "#14171c"
     readonly property color textMuted: dark ? "#98a1b0" : "#5c6574"
 
-    readonly property color primary: dark ? "#ef4444" : "#d32f2f"
-    readonly property color primaryText: "#ffffff"
-    readonly property color success: dark ? "#34c473" : "#1f8a4c"
+    // What each color means: primary (turquoise) is the app's own color for
+    // buttons, selection and highlights; success (green) is a checkout or a
+    // won leg; warning (yellow) is a bust or something to watch; danger (red)
+    // only shows when something went wrong (errors, lost connection) or before
+    // deleting something.
+    readonly property color primary: dark ? "#1fa697" : "#00796b"
+    // Text on primary: the light turquoise of the dark theme needs dark text.
+    readonly property color primaryText: dark ? "#04211e" : "#ffffff"
+    readonly property color success: dark ? "#3ddc84" : "#1f8a4c"
     readonly property color warning: dark ? "#f5b041" : "#b8690a"
     readonly property color danger: dark ? "#ff6b6b" : "#c62828"
 

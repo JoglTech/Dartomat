@@ -57,7 +57,7 @@ Page {
             Label {
                 Layout.fillWidth: true
                 Layout.bottomMargin: Theme.spacing
-                text: qsTr("Score your X01 matches")
+                text: qsTr("Home of Darts")
                 color: Theme.colors.textMuted
                 horizontalAlignment: root.wide ? Text.AlignLeft : Text.AlignHCenter
             }

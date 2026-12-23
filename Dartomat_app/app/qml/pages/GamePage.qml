@@ -214,6 +214,7 @@ Page {
                 compact: !root.wide
                 darts: GameController.currentTurnDarts
                 bust: GameController.turnBust
+                checkout: resultOverlay.legWon
                 turnComplete: GameController.turnComplete
                 note: GameController.turnNote
                 summaryValue: root.isCricket ? String(root.turnMarks)
@@ -479,6 +480,7 @@ Page {
         readonly property bool matchDone: root.gameState === GameController.GameState.MatchFinished
         readonly property bool drawn: GameController.lastLegDrawn
         readonly property string winner: root.playerName(GameController.lastLegWinnerIndex)
+        readonly property bool legWon: visible && !drawn
 
         anchors.fill: parent
         visible: legDone || setDone || matchDone
@@ -491,14 +493,24 @@ Page {
         }
 
         SectionCard {
+            id: resultCard
             anchors.centerIn: parent
             width: Math.min(parent.width - 2 * Theme.padding, 440)
+            // A won leg glows green.
+            border.color: resultOverlay.legWon ? Theme.colors.success : Theme.colors.border
+            border.width: resultOverlay.legWon ? 2 : 1
+
+            GlowFrame {
+                parent: resultCard
+                active: resultOverlay.legWon
+                color: Theme.colors.success
+            }
 
             Label {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                color: Theme.colors.text
+                color: resultOverlay.legWon ? Theme.colors.success : Theme.colors.text
                 font.pixelSize: Theme.fonts.sizeXLarge
                 font.bold: true
                 text: {
