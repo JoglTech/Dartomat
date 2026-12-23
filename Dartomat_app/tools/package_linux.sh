@@ -3,7 +3,8 @@
 #
 #   Dartomat_app/tools/package_linux.sh [--with-detection] [install]
 #
-# Result: build-linux/packages/dartomat_<version>_<arch>.deb; "install" also
+# Result: build-linux/packages/dartomat_<version>_<arch>.deb (with
+# --with-detection: build-linux-detection/...); "install" also
 # installs it (asks for the sudo password). Afterwards Dartomat is in the
 # desktop's app menu.
 #
@@ -23,6 +24,9 @@ build="$root/build-linux"
 detection=OFF
 if [[ "${1:-}" == "--with-detection" ]]; then
     detection=ON
+    # A build folder of its own: switching an existing one over leaves
+    # parts of the app unbuilt (moc doesn't pick up the added files).
+    build="$root/build-linux-detection"
     shift
 fi
 
