@@ -192,7 +192,7 @@ void DeviceManager::handleLine(const std::string &line)
 
     switch (message->getType()) {
     case common::DeviceMessageType::Hit:
-        emit hitReceived(message->getHitSector(), message->getHitRing());
+        emit hitReceived(message->getHitSector(), message->getHitRing(), message->getHitDistance());
         break;
 
     case common::DeviceMessageType::Capabilities:

@@ -19,6 +19,11 @@ Rectangle {
     property var darts: []
     property bool compact: false
     property bool showDarts: true
+    // 3-dart averages of this leg and the match (X01); negative: none.
+    property real legAverage: -1
+    property real matchAverage: -1
+    property int legDarts: 0
+    property int matchDarts: 0
     // The turn is over (3 darts or bust) and waits for "Next".
     property bool turnComplete: false
     property bool bust: false
@@ -77,6 +82,17 @@ Rectangle {
                 color: Theme.colors.primary
                 font.pixelSize: root.compact ? Theme.fonts.sizeSmall : Theme.fonts.sizeMedium
                 font.bold: true
+                elide: Text.ElideRight
+                horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignHCenter
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: root.legAverage >= 0
+                text: qsTr("Average  Leg %1 · Match %2").arg(Theme.averageText(root.legAverage, root.legDarts))
+                    .arg(Theme.averageText(root.matchAverage, root.matchDarts))
+                color: Theme.colors.textMuted
+                font.pixelSize: Theme.fonts.sizeSmall
+                font.features: { "tnum": 1 }
                 elide: Text.ElideRight
                 horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignHCenter
             }

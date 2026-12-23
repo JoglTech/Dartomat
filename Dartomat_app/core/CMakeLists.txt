@@ -11,6 +11,8 @@ add_library(DartomatCore STATIC
     game/X01Game.cpp
     game/CricketGame.cpp
     game/AroundTheClockGame.cpp
+    game/BullOff.cpp
+    game/BullOff.h
     game/ShanghaiGame.cpp
     game/EliminationGame.cpp
     game/HighscoreGame.cpp

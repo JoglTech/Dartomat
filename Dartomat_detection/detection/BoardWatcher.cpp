@@ -31,8 +31,9 @@ constexpr auto kUnclearRetry = milliseconds(500);
 // Longer than anyone holds still in front of the board.
 constexpr auto kUnclearTimeout = milliseconds(3000);
 constexpr auto kRoutineInterval = milliseconds(5000);
-// Whoever pulls darts one by one doesn't pause that long.
-constexpr auto kPendingTime = milliseconds(5000);
+// Whoever pulls darts one by one doesn't pause that long; if some stay in
+// the board, the turn still ends after this.
+constexpr auto kPendingTime = milliseconds(4000);
 
 constexpr double kRemovalShare = 0.8; // see findRemovedShare()
 
@@ -422,9 +423,7 @@ BoardWatcher::Finding BoardWatcher::recognize(Reference &reference, const std::v
     }
     accept(reference, pictures);
     if (reference.occupied) {
-        // Without knowing the empty board, better end the turn once too
-        // often than never again.
-        mPending = sinceEmpty.size() >= 2 ? Pending::FellOut : Pending::Takeout;
+        mPending = Pending::Takeout;
     }
     emitEvent({ BoardEventType::DartRemoved, {}, *dart, reference.dartCount, {}, std::move(views) });
     return Finding::Understood;
@@ -437,7 +436,12 @@ void BoardWatcher::giveUp(const std::vector<cv::Mat> &pictures, const std::strin
     for (const DartView &view : views) {
         mostPixels = std::max(mostPixels, countChangedOnBoard(view));
     }
-    if (mostPixels < 3 * kMaxDartPixels && findRemovedShare(views) > kRemovalShare) {
+    // While darts are being pulled, whatever else changes on the board is
+    // part of that (a hand, darts pulled together, a bent flight) -- nobody
+    // throws in the meantime.
+    const bool pulling = mPending == Pending::Takeout;
+    if ((mostPixels < 3 * kMaxDartPixels && findRemovedShare(views) > kRemovalShare)
+        || (pulling && mostPixels < 6 * kMaxDartPixels)) {
         mTrusted.reset();
         mCurrent.dartCount = std::max(0, mCurrent.dartCount - 2);
         accept(mCurrent, pictures);
@@ -475,9 +479,7 @@ void BoardWatcher::settle(microseconds now)
 void BoardWatcher::resolvePending(bool dartThrown)
 {
     const Pending pending = std::exchange(mPending, Pending::Nothing);
-    if (pending == Pending::FellOut) {
-        emitEvent({ BoardEventType::DartFellOut, {}, {}, mCurrent.dartCount, {}, {} });
-    } else if (pending == Pending::Takeout) {
+    if (pending == Pending::Takeout) {
         if (!dartThrown) { // otherwise the caller takes care of it
             mCurrent.occupied = false;
             mCurrent.dartCount = 0;

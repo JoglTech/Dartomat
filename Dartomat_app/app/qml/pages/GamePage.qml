@@ -22,6 +22,7 @@ Page {
     readonly property var currentPlayer: players.length > 0 ? players[GameController.currentPlayerIndex] : null
     readonly property bool multipleSets: GameController.setsToWinMatch > 1
     readonly property int gameType: GameController.gameType
+    readonly property bool isX01: gameType === GameController.GameType.X01
     readonly property bool isCricket: gameType === GameController.GameType.Cricket
     // Games where the points of a turn matter; the others show the target
     // in the turn's summary tile instead.
@@ -46,8 +47,12 @@ Page {
 
     // Manual input goes through the simulated board while it's connected,
     // so it travels the real device path (protocol, reassembly, takeout).
-    function enterDart(sector, ring) {
-        if (DeviceController.simulatorConnected)
+    function enterDart(sector, ring, distanceMm) {
+        // The bull-off wants the distance from the centre, which the
+        // simulator's protocol path doesn't carry.
+        if (GameController.bullOffActive)
+            GameController.recordHit(sector, ring, distanceMm === undefined ? -1 : distanceMm)
+        else if (DeviceController.simulatorConnected)
             DeviceController.simulateHit(sector, ring)
         else
             GameController.recordHit(sector, ring)
@@ -66,7 +71,8 @@ Page {
     }
 
     header: PageHeader {
-        title: {
+        title: GameController.bullOffActive ? qsTr("Bull-off") : headerTitle
+        readonly property string headerTitle: {
             const leg = root.multipleSets
                 ? qsTr("Set %1 · Leg %2").arg(GameController.currentSet).arg(GameController.currentLeg)
                 : qsTr("Leg %1").arg(GameController.currentLeg)
@@ -118,7 +124,20 @@ Page {
             Layout.preferredWidth: root.wide ? Math.min(420, root.width * 0.4) : -1
             spacing: Theme.spacing
 
+            BullOffPanel {
+                visible: GameController.bullOffActive
+                Layout.fillWidth: true
+                compact: !root.wide
+                players: GameController.bullOffPlayers
+                round: GameController.bullOffRound
+            }
+            Item {
+                visible: GameController.bullOffActive && root.wide
+                Layout.fillHeight: true
+            }
+
             ScoreDisplay {
+                visible: !GameController.bullOffActive
                 Layout.fillWidth: true
                 compact: !root.wide
                 playerName: root.currentPlayer ? root.currentPlayer.name : ""
@@ -126,11 +145,15 @@ Page {
                 scoreText: root.currentPlayer ? root.currentPlayer.scoreText : ""
                 detail: root.currentPlayer ? root.currentPlayer.detail : ""
                 target: GameController.targetText
+                legAverage: root.currentPlayer ? root.currentPlayer.legAverage : -1
+                matchAverage: root.currentPlayer ? root.currentPlayer.matchAverage : -1
+                legDarts: root.currentPlayer ? root.currentPlayer.legDarts : 0
+                matchDarts: root.currentPlayer ? root.currentPlayer.matchDarts : 0
                 showDarts: false
             }
 
             CricketBoard {
-                visible: root.isCricket
+                visible: root.isCricket && !GameController.bullOffActive
                 Layout.fillWidth: true
                 Layout.fillHeight: root.wide
                 Layout.preferredHeight: root.wide ? -1 : implicitHeight
@@ -143,10 +166,10 @@ Page {
 
             ListView {
                 id: playerList
-                visible: !root.isCricket
+                visible: !root.isCricket && !GameController.bullOffActive
                 Layout.fillWidth: true
                 Layout.fillHeight: root.wide
-                Layout.preferredHeight: root.wide ? -1 : 72
+                Layout.preferredHeight: root.wide ? -1 : (root.isX01 ? 86 : 72)
                 orientation: root.wide ? ListView.Vertical : ListView.Horizontal
                 spacing: Theme.spacing
                 clip: true
@@ -165,6 +188,10 @@ Page {
                     scoreText: modelData.scoreText
                     detail: modelData.detail
                     out: modelData.out
+                    legAverage: modelData.legAverage
+                    matchAverage: modelData.matchAverage
+                    legDarts: modelData.legDarts
+                    matchDarts: modelData.matchDarts
                     legsWon: modelData.legsWon
                     setsWon: modelData.setsWon
                     showSets: root.multipleSets
@@ -181,6 +208,7 @@ Page {
 
             // The darts of this turn, large: they matter more than the board.
             TurnDarts {
+                visible: !GameController.bullOffActive
                 Layout.fillWidth: true
                 Layout.preferredHeight: root.wide ? Math.max(110, Math.min(root.height * 0.24, 200)) : 72
                 compact: !root.wide
@@ -227,7 +255,7 @@ Page {
                         height: width
                         interactive: root.acceptsDarts
                         markers: GameController.currentTurnDarts
-                        onHit: (sector, ring) => root.enterDart(sector, ring)
+                        onHit: (sector, ring, distanceMm) => root.enterDart(sector, ring, distanceMm)
                     }
                 }
                 Keypad {
@@ -291,7 +319,7 @@ Page {
                     Layout.preferredWidth: 1
                     text: qsTr("Next")
                     kind: GameController.turnComplete ? AppButton.Primary : AppButton.Secondary
-                    enabled: root.inProgress
+                    enabled: root.inProgress && !GameController.bullOffActive
                     onClicked: GameController.nextTurn()
                 }
             }
@@ -344,6 +372,12 @@ Page {
         target: GameController
         function onHitIgnoredTurnComplete() {
             toast.show(qsTr("Turn complete – tap Next"), Qt.darker(Theme.colors.textMuted, 1.6))
+        }
+        function onBullOffDecided(playerName) {
+            toast.show(qsTr("%1 starts").arg(playerName), Theme.colors.success)
+        }
+        function onBullOffTied(playerNames) {
+            toast.show(qsTr("Tie – %1 again").arg(playerNames.join(", ")), Qt.darker(Theme.colors.warning, 1.25))
         }
         function onBust(playerIndex) {
             toast.show(qsTr("BUST – %1").arg(root.playerName(playerIndex)), Qt.darker(Theme.colors.warning, 1.25))

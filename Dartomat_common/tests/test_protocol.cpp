@@ -1,6 +1,7 @@
 // Unit tests for protocol/ (DartomatProtocol, DeviceMessage). Plain
 // executable, registered with CTest -- no external test framework.
 
+#include <cmath>
 #include <iostream>
 #include <string>
 
@@ -33,6 +34,16 @@ void testDecodeHit()
     expect(message->getType() == DeviceMessageType::Hit, "decoded message is a Hit");
     expect(message->getHitSector() == 20, "decoded hit sector is 20");
     expect(message->getHitRing() == Ring::Treble, "decoded hit ring is Treble");
+    expect(message->getHitDistance() < 0, "without a distance it isn't known");
+
+    auto withDistance = protocol.decode("HIT 25 OUTER_BULL 8.4");
+    expect(withDistance && withDistance->getHitRing() == Ring::OuterBull
+               && std::abs(withDistance->getHitDistance() - 8.4) < 1e-9,
+           "the optional distance from the centre decodes");
+    expect(protocol.encode(*withDistance) == "HIT 25 OUTER_BULL 8.4", "and encodes with one decimal");
+    expect(protocol.encode(DeviceMessage::hit(20, Ring::Treble)) == "HIT 20 TREBLE", "no distance, nothing added");
+    auto garbage = protocol.decode("HIT 20 TREBLE x");
+    expect(garbage && garbage->getHitDistance() < 0, "an unreadable distance is just not known");
 }
 
 void testDecodeCapabilities()

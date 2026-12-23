@@ -38,8 +38,6 @@ std::string describe(BoardEventType type)
         return "(dart removed)";
     case BoardEventType::DartsRemoved:
         return "(darts removed)";
-    case BoardEventType::DartFellOut:
-        return "(dart fell out)";
     case BoardEventType::Takeout:
         return "(takeout)";
     case BoardEventType::Unclear:

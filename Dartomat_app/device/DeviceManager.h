@@ -73,7 +73,9 @@ signals:
     // The scoring event: a raw hit reported by the device. Not yet
     // validated -- pass sector/ring through core::ScoringEngine::validate()
     // to get a trustworthy core::Dart before handing it to GameEngine.
-    void hitReceived(int sector, dartomat::core::Ring ring);
+    // distanceMm: from the board's centre, if the device knows it (else
+    // negative) -- for deciding a bull-off.
+    void hitReceived(int sector, dartomat::core::Ring ring, double distanceMm);
 
     // The darts were pulled out of the board (turn over).
     void takeoutReceived();

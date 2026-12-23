@@ -149,6 +149,7 @@ qt_add_qml_module(Dartomat
         qml/components/PageHeader.qml
         qml/components/SectionCard.qml
         qml/components/GameOptionsEditor.qml
+        qml/components/BullOffPanel.qml
         qml/components/CricketBoard.qml
         qml/components/AppSwitch.qml
         qml/components/BoardProblemBanner.qml

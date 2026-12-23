@@ -327,6 +327,14 @@ Eight games instead of X01 only, chosen by the user: **X01** (now with a free st
 - [x] `tests/test_game_statistics.cpp`: every game type, busts, only the requested type, a broken game, round trip through the database
 ---
 
+## Change requests 2026-12-23 (after testing on Linux)
+
+- [x] Live 3-dart averages in X01, for the current leg and the whole match, next to each player's name and score and under the current player's score (`X01Game::getLegAverage/getMatchAverage`, kept in the rules state so undo works; a bust counts 0, its darts count; "–" before the first dart)
+- [x] Bull-off before the match (switch on the players page, remembered): everybody throws one dart at the bull in line-up order; bullseye beats outer bull beats any other field; outside the bull the distance from the centre decides (from the detection's `HIT` or a tap on the drawn board, mapped to real-board mm); same bull ring, or no distance (keypad), is a tie: the tied throw again in reverse order. "Starts" next to a name decides by hand. The winner starts, the others follow round the table; a rematch bulls off again. Takeouts and Next are ignored meanwhile, Undo works (`core::BullOff`, `GameController::startBullOff`)
+- [x] Detection: no more "dart fell out", steadier takeout -- see the detection plan
+
+---
+
 ## Notes
 
 - Keep Core Qt-free — if a Core class starts wanting Qt (signals/slots, containers), that logic belongs in a controller instead.

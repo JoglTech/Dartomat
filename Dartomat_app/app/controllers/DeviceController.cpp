@@ -353,9 +353,9 @@ void DeviceController::onConnectionStateChanged(device::DeviceConnectionState st
     emit connectionStateChanged();
 }
 
-void DeviceController::onHitReceived(int sector, core::Ring ring)
+void DeviceController::onHitReceived(int sector, core::Ring ring, double distanceMm)
 {
-    emit hitReceived(sector, static_cast<int>(ring));
+    emit hitReceived(sector, static_cast<int>(ring), distanceMm);
 }
 
 void DeviceController::onCapabilitiesReceived(const common::DeviceCapabilities &capabilities)

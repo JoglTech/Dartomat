@@ -8,15 +8,17 @@ DeviceMessage::DeviceMessage(DeviceMessageType type)
     : mType(type)
     , mHitSector(0)
     , mHitRing(Ring::Miss)
+    , mHitDistance(-1.0)
     , mErrorCode(0)
 {
 }
 
-DeviceMessage DeviceMessage::hit(int sector, Ring ring)
+DeviceMessage DeviceMessage::hit(int sector, Ring ring, double distanceMm)
 {
     DeviceMessage message(DeviceMessageType::Hit);
     message.mHitSector = sector;
     message.mHitRing = ring;
+    message.mHitDistance = distanceMm >= 0.0 ? distanceMm : -1.0;
     return message;
 }
 
@@ -71,6 +73,11 @@ int DeviceMessage::getHitSector() const
 Ring DeviceMessage::getHitRing() const
 {
     return mHitRing;
+}
+
+double DeviceMessage::getHitDistance() const
+{
+    return mHitDistance;
 }
 
 const DeviceCapabilities &DeviceMessage::getCapabilities() const

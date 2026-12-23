@@ -40,6 +40,8 @@ class SettingsController : public QObject
     // per game ({ "<game type>": { option: value } }).
     Q_PROPERTY(int lastGameType READ getLastGameType WRITE setLastGameType NOTIFY lastGameTypeChanged)
     Q_PROPERTY(QVariantMap lastGameOptions READ getLastGameOptions WRITE setLastGameOptions NOTIFY lastGameOptionsChanged)
+    // Decide who starts with a bull-off (two or more players).
+    Q_PROPERTY(bool bullOff READ getBullOff WRITE setBullOff NOTIFY bullOffChanged)
 
     // Device: reconnect to the last used board on app start.
     Q_PROPERTY(bool autoConnectDevice READ getAutoConnectDevice WRITE setAutoConnectDevice NOTIFY autoConnectDeviceChanged)
@@ -103,6 +105,8 @@ public:
     QVariantMap getLastGameOptions() const;
     void setLastGameOptions(const QVariantMap &options);
 
+    bool getBullOff() const;
+    void setBullOff(bool enabled);
     bool getAutoConnectDevice() const;
     void setAutoConnectDevice(bool enabled);
 
@@ -133,6 +137,7 @@ signals:
     void lastGameTypeChanged();
     void lastGameOptionsChanged();
     void autoConnectDeviceChanged();
+    void bullOffChanged();
     void lastDeviceIdChanged();
     void boardSimulatorEnabledChanged();
     void localCameraIdsChanged();

@@ -78,7 +78,9 @@ Page {
     }
 
     function start() {
-        if (!GameController.startMatch(lineUp, gameType, options))
+        const bullOff = SettingsController.bullOff && lineUp.length >= 2
+        if (!(bullOff ? GameController.startBullOff(lineUp, gameType, options)
+                      : GameController.startMatch(lineUp, gameType, options)))
             return
         SettingsController.lastGameType = gameType
         if (gameType !== GameController.GameType.X01) {
@@ -340,6 +342,13 @@ Page {
                         gameType: root.gameType
                         options: root.options
                         onOptionsEdited: (options) => root.options = options
+                    }
+
+                    AppSwitch {
+                        Layout.fillWidth: true
+                        text: qsTr("Bull-off: closest to the bull starts")
+                        checked: SettingsController.bullOff
+                        onToggled: SettingsController.bullOff = checked
                     }
                 }
             }

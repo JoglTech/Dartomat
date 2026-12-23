@@ -165,7 +165,8 @@ Requirement (2026-12-21): fully automatic at every start; the user aligns and ma
 
 - [x] Count the darts in the board (log only; the app counts the darts of a turn itself)
 - [x] Takeout detection: board looks empty again → `TAKEOUT`, new reference image (done with Phase 4). Also if the board was never seen empty in this light, or there were darts in it at the start
-- [x] A dart that is removed isn't reported as a hit. If the others stay in for 5 s or the next dart is thrown, it fell out → `ERROR 5`; the player corrects the score in the app
+- [x] A dart that is removed isn't reported as a hit. ~~If the others stay in for 5 s or the next dart is thrown, it fell out → `ERROR 5`~~ Changed 2026-12-23 at the user's request: there is no "fell out" any more -- pulled darts were often taken for it. Every removal counts as pulling the darts: `TAKEOUT` once the board is empty, after 4 s at rest, or before the next dart, whichever comes first (and only once); while darts are being pulled, unclear changes count as more darts pulled instead of "dart not recognized". `ERROR 5` is no longer sent.
+- [x] `HIT` carries the dart's distance from the centre in mm as an optional third field (`HIT 25 OUTER_BULL 8.4`), for the app's bull-off; older apps ignore it (2026-12-23)
 - [x] Something of a dart's size that isn't recognized as one → `ERROR 4`, the player enters it in the app
 - [x] Bounce-out: reports nothing (the app counts it as a miss on "Next"/takeout). A dart stuck outside the double ring is reported as `HIT 0 MISS`
 - [x] Too dark for 3 s → `ERROR 6`; it goes on by itself when there is light again. Nothing is calibrated in the dark, and lasting problems (`PROBLEM` … `READY`) stay visible in the app until they are solved

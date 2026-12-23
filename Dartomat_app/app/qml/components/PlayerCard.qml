@@ -19,9 +19,17 @@ Rectangle {
     property bool showSets: false
     property bool active: false
     property bool compact: false
+    // 3-dart averages of this leg and the match (X01); negative: none.
+    property real legAverage: -1
+    property real matchAverage: -1
+    property int legDarts: 0
+    property int matchDarts: 0
+    readonly property string legAverageText: Theme.averageText(legAverage, legDarts)
+    readonly property string matchAverageText: Theme.averageText(matchAverage, matchDarts)
+    readonly property bool showAverages: legAverage >= 0
 
-    implicitWidth: compact ? 120 : 260
-    implicitHeight: compact ? 72 : 72
+    implicitWidth: compact ? (showAverages ? 136 : 120) : 260
+    implicitHeight: compact ? (showAverages ? 86 : 72) : (showAverages ? 86 : 72)
     radius: Theme.radius
     color: active ? Qt.alpha(Theme.colors.primary, Theme.colors.dark ? 0.18 : 0.08) : Theme.colors.surface
     border.width: active ? 2 : 1
@@ -58,6 +66,15 @@ Rectangle {
                 text: root.detail !== "" ? root.detail + " · " + root.standing : root.standing
                 color: Theme.colors.textMuted
                 font.pixelSize: Theme.fonts.sizeSmall
+                elide: Text.ElideRight
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: root.showAverages
+                text: qsTr("Avg  Leg %1 · Match %2").arg(root.legAverageText).arg(root.matchAverageText)
+                color: Theme.colors.text
+                font.pixelSize: Theme.fonts.sizeSmall
+                font.features: { "tnum": 1 }
                 elide: Text.ElideRight
             }
         }
@@ -102,6 +119,16 @@ Rectangle {
             elide: Text.ElideRight
             color: Theme.colors.textMuted
             font.pixelSize: 11
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: root.showAverages
+            horizontalAlignment: Text.AlignHCenter
+            text: qsTr("Ø %1 · %2").arg(root.legAverageText).arg(root.matchAverageText)
+            elide: Text.ElideRight
+            color: Theme.colors.text
+            font.pixelSize: 11
+            font.features: { "tnum": 1 }
         }
     }
 }

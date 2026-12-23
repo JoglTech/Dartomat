@@ -5,6 +5,7 @@
 // plugin.
 
 #include <QCoreApplication>
+#include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
 #include <iostream>
@@ -399,6 +400,68 @@ void testShanghaiWinThroughController()
     expect(controller.getCurrentTurnDarts().size() == 3, "no darts after the match is over");
 }
 
+void testBullOffThroughController()
+{
+    Fixture f;
+    const int carol = f.db.addPlayer("Carol");
+    GameController controller(&f.db);
+    QStringList decided;
+    QObject::connect(&controller, &GameController::bullOffDecided, [&](const QString &name) { decided << name; });
+    QVariantList started;
+    QObject::connect(&controller, &GameController::gameStarted, [&](const QVariantList &ids) { started = ids; });
+
+    expect(controller.startBullOff({ f.alice, f.bob, carol }, typeOf(GameController::GameType::X01), {}),
+           "a bull-off starts");
+    expect(controller.isBullOffActive() && controller.getBullOffPlayers().size() == 3, "it lists the line-up");
+    expect(started == QVariantList({ f.alice, f.bob, carol }), "the line-up as chosen is remembered");
+
+    controller.handleBoardTakeout();
+    controller.nextTurn();
+    expect(controller.isBullOffActive() && controller.getBullOffPlayers()[0].toMap().value("throwing").toBool(),
+           "takeouts and Next don't disturb it");
+
+    controller.recordHit(20, kSingle, 90.0); // Alice
+    controller.recordHit(25, kOuterBull, 12.0); // Bob
+    expect(controller.canUndo(), "a bull-off dart can be undone");
+    controller.undoLastThrow();
+    expect(controller.getBullOffPlayers()[1].toMap().value("throwing").toBool(), "Bob again after undo");
+    controller.recordHit(25, kOuterBull, 12.0);
+    controller.recordHit(3, kSingle, 70.0); // Carol
+    expect(!controller.isBullOffActive() && decided == QStringList({ "Bob" }), "Bob is closest");
+
+    const QVariantList players = controller.getPlayers();
+    expect(players[0].toMap().value("name").toString() == "Bob" && players[1].toMap().value("name").toString() == "Carol"
+               && players[2].toMap().value("name").toString() == "Alice",
+           "Bob starts, then round the table");
+    expect(controller.getCurrentTurnDarts().isEmpty() && controller.getState() == GameController::GameState::InProgress,
+           "the match starts fresh");
+
+    controller.recordHit(20, kTreble);
+    expect(controller.rematch() && controller.isBullOffActive(), "a rematch bulls off again");
+    expect(controller.getBullOffPlayers()[0].toMap().value("name").toString() == "Alice", "from the chosen line-up");
+    controller.decideBullOff(2);
+    expect(!controller.isBullOffActive() && controller.getPlayers()[0].toMap().value("name").toString() == "Carol",
+           "decided by hand");
+
+    expect(controller.startMatch({ f.alice, f.bob }, typeOf(GameController::GameType::X01), {})
+               && !controller.isBullOffActive(),
+           "a normal start has no bull-off");
+    expect(controller.rematch() && !controller.isBullOffActive(), "nor does its rematch");
+}
+
+void testAveragesThroughController()
+{
+    Fixture f;
+    GameController controller(&f.db);
+    controller.startMatch({ f.alice, f.bob }, typeOf(GameController::GameType::X01), {});
+    controller.recordHit(20, kTreble);
+    const QVariantMap alice = controller.getPlayers()[0].toMap();
+    expect(alice.value("legAverage").toDouble() > 179.9 && alice.value("matchAverage").toDouble() > 179.9,
+           "X01 shows live averages");
+    controller.startMatch({ f.alice, f.bob }, typeOf(GameController::GameType::Cricket), {});
+    expect(controller.getPlayers()[0].toMap().value("legAverage").toDouble() < 0, "other games don't");
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -417,6 +480,8 @@ int main(int argc, char *argv[])
     testRoundGameEndsOnNextTurnAndSaves();
     testTurnNoteAndRematch();
     testShanghaiWinThroughController();
+    testBullOffThroughController();
+    testAveragesThroughController();
 
     if (gFailures > 0) {
         std::cerr << gFailures << " test(s) failed.\n";

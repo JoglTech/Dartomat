@@ -1,5 +1,7 @@
 #include "protocol/DartomatProtocol.h"
 
+#include <iomanip>
+#include <locale>
 #include <sstream>
 
 namespace dartomat::common {
@@ -51,6 +53,7 @@ std::string DartomatProtocol::ringToToken(Ring ring) const
 std::optional<DeviceMessage> DartomatProtocol::decode(const std::string &line) const
 {
     std::istringstream stream(line);
+    stream.imbue(std::locale::classic());
     std::string command;
     if (!(stream >> command)) {
         return std::nullopt;
@@ -68,7 +71,13 @@ std::optional<DeviceMessage> DartomatProtocol::decode(const std::string &line) c
             return std::nullopt;
         }
 
-        return DeviceMessage::hit(sector, *ring);
+        // Optional: the distance from the centre in mm (older apps ignore
+        // it, older devices don't send it).
+        double distance = -1.0;
+        if (!(stream >> distance) || distance < 0.0) {
+            distance = -1.0;
+        }
+        return DeviceMessage::hit(sector, *ring, distance);
     }
 
     if (command == "CAPABILITIES") {
@@ -127,7 +136,16 @@ std::string DartomatProtocol::encode(const DeviceMessage &message) const
 {
     switch (message.getType()) {
     case DeviceMessageType::Hit:
-        return "HIT " + std::to_string(message.getHitSector()) + " " + ringToToken(message.getHitRing());
+    {
+        std::string line = "HIT " + std::to_string(message.getHitSector()) + " " + ringToToken(message.getHitRing());
+        if (message.getHitDistance() >= 0.0) {
+            std::ostringstream distance;
+            distance.imbue(std::locale::classic());
+            distance << std::fixed << std::setprecision(1) << message.getHitDistance();
+            line += " " + distance.str();
+        }
+        return line;
+    }
 
     case DeviceMessageType::Capabilities: {
         const DeviceCapabilities &capabilities = message.getCapabilities();

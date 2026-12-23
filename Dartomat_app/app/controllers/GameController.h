@@ -8,6 +8,7 @@
 #include <QtQmlIntegration/qqmlintegration.h>
 #include <vector>
 
+#include "core/game/BullOff.h"
 #include "core/game/Dart.h"
 #include "core/game/Games.h"
 #include "core/game/GameState.h"
@@ -96,6 +97,15 @@ class GameController : public QObject
     Q_PROPERTY(int setsToWinMatch READ getSetsToWinMatch NOTIFY gameChanged)
 
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY gameChanged)
+
+    // Before the match: the bull-off (see startBullOff()). While it runs,
+    // hits go to it, not to the game.
+    Q_PROPERTY(bool bullOffActive READ isBullOffActive NOTIFY gameChanged)
+    // In line-up order: [{ name, throwing, competing, thrown, sector, ring,
+    // distance (mm, -1 unknown) }]
+    Q_PROPERTY(QVariantList bullOffPlayers READ getBullOffPlayers NOTIFY gameChanged)
+    // 1, then 2+ after ties.
+    Q_PROPERTY(int bullOffRound READ getBullOffRound NOTIFY gameChanged)
 
 public:
     // QML-visible mirrors of the core enums. The values are tied to the
@@ -207,6 +217,9 @@ public:
     int getLegsToWinSet() const;
     int getSetsToWinMatch() const;
     bool canUndo() const;
+    bool isBullOffActive() const;
+    QVariantList getBullOffPlayers() const;
+    int getBullOffRound() const;
 
     // Starts a new match of `gameType` with stored players (storage ids,
     // in throwing order) and the game's options (see configToMap()). Any
@@ -214,6 +227,14 @@ public:
     // changes nothing) if the line-up is empty, too small for the game,
     // contains duplicates or unknown ids, or an option is out of range.
     Q_INVOKABLE bool startMatch(const QVariantList &playerIds, int gameType, const QVariantMap &options);
+
+    // Like startMatch(), but first everybody throws one dart at the bull,
+    // in line-up order; the closest starts, the others follow round the
+    // table. The match itself starts once that is decided.
+    Q_INVOKABLE bool startBullOff(const QVariantList &playerIds, int gameType, const QVariantMap &options);
+
+    // Ends the bull-off: this player (line-up index) starts.
+    Q_INVOKABLE void decideBullOff(int playerIndex);
 
     // An X01 match (straight in).
     Q_INVOKABLE bool startGame(const QVariantList &playerIds, int startingScore, int checkoutRule,
@@ -242,7 +263,9 @@ public slots:
     // A raw hit, from the board or manual entry. `ring` is a Ring value.
     // Ignored unless a match is in progress; impossible combinations
     // (per ScoringEngine) emit invalidHit() instead.
-    void recordHit(int sector, int ring);
+    // distanceMm: from the board's centre if known (board taps, detection),
+    // used by the bull-off only.
+    void recordHit(int sector, int ring, double distanceMm = -1.0);
 
     // Passes the turn to the next player. Normally called once the turn is
     // complete; called earlier, the darts not thrown/detected yet are
@@ -276,9 +299,15 @@ signals:
     void matchWon(int playerIndex);
     void matchSaved(int gameId);
     void matchSaveFailed();
+    // The bull-off is over: playerName starts the match.
+    void bullOffDecided(const QString &playerName);
+    // The players named throw at the bull again.
+    void bullOffTied(const QStringList &playerNames);
 
 private:
     void recordDart(const core::Dart &dart);
+    bool beginMatch(const QVariantList &playerIds, int gameType, const QVariantMap &options, bool announce);
+    void finishBullOff();
 
     storage::Database *mDatabase;
     std::unique_ptr<core::Game> mGame; // never null
@@ -287,6 +316,14 @@ private:
     std::vector<int> mStoragePlayerIds; // parallel to mGame->getPlayers()
     std::vector<storage::RecordedThrow> mMatchThrows;
     bool mMatchConfirmed;
+
+    core::BullOff mBullOff;
+    bool mBullOffActive;
+    // The line-up and settings the bull-off is for; also what a rematch
+    // bulls off again (empty: the match had no bull-off).
+    QVariantList mBullOffLineUp;
+    int mBullOffGameType;
+    QVariantMap mBullOffOptions;
 
     static GameController *sInstance;
 };

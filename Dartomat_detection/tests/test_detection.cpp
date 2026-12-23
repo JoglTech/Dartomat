@@ -124,9 +124,6 @@ public:
             case BoardEventType::DartsRemoved:
                 text += "several removed";
                 break;
-            case BoardEventType::DartFellOut:
-                text += "fell out";
-                break;
             case BoardEventType::Disturbed:
                 text += "disturbed";
                 break;
@@ -238,20 +235,34 @@ void testRemovedDart()
     expectEvents(started.show("d17-bull"), "removed HIT 25 INNER_BULL; ", "even if it was there from the start");
 }
 
-void testFallenDart()
+// Every removal counts as pulling the darts (there is no "fell out"): the
+// turn ends when the board is empty, after a pause, or when the next dart
+// arrives -- whichever comes first, and only once.
+void testRemovalEndsTheTurn()
 {
     Scene scene;
     scene.show("empty");
     scene.show("d17");
     scene.show("d17-bull");
-    expectEvents(scene.show("d17", 4000), "removed HIT 25 OUTER_BULL; ", "a dart is gone");
-    expectEvents(scene.show("d17", 3000), "fell out; ", "nobody pulls the others, so it fell out");
-    expectEvents(scene.show("d17", 6000), "", "that is reported once");
-    scene.show("d17-bull");
-    scene.show("d17");
-    expectEvents(scene.show("d17-bull"), "fell out; HIT 25 OUTER_BULL; ", "the game going on tells it, too");
-    scene.show("d17");
-    expectEvents(scene.show("empty") + scene.show("empty", 6000), "TAKEOUT; ", "but not a takeout one by one");
+    expectEvents(scene.show("d17", 2000), "removed HIT 25 OUTER_BULL; ", "a dart is pulled");
+    expectEvents(scene.show("d17", 3000), "TAKEOUT; ", "the other one stays in: the turn ends after a pause");
+    expectEvents(scene.show("d17", 6000), "", "and only once");
+    expectEvents(scene.show("empty") + scene.show("empty", 6000), "removed HIT 17 DOUBLE; ",
+                 "pulling the last one later doesn't end the next turn too");
+
+    Scene quick;
+    quick.show("empty");
+    quick.show("d17");
+    quick.show("d17-bull");
+    quick.show("d17");
+    expectEvents(quick.show("d17-bull"), "TAKEOUT; HIT 25 OUTER_BULL; ", "the next dart ends the turn first");
+
+    Scene oneByOne;
+    oneByOne.show("empty");
+    oneByOne.show("d17");
+    oneByOne.show("d17-bull");
+    oneByOne.show("d17", 2000);
+    expectEvents(oneByOne.show("empty") + oneByOne.show("empty", 6000), "TAKEOUT; ", "one by one: a single takeout");
 }
 
 void testSeveralRemoved()
@@ -512,7 +523,7 @@ int main(int argc, char *argv[])
         testRemovedDart();
     }
     if (part.empty() || part == "removals") {
-        testFallenDart();
+        testRemovalEndsTheTurn();
         testSeveralRemoved();
     }
     if (part.empty() || part == "light") {

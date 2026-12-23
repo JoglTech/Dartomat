@@ -19,6 +19,7 @@ const QString kCheckInRule = QStringLiteral("game/defaultCheckInRule");
 const QString kLastGameType = QStringLiteral("game/lastGameType");
 const QString kLastGameOptions = QStringLiteral("game/lastGameOptions");
 const QString kAutoConnect = QStringLiteral("device/autoConnect");
+const QString kBullOff = QStringLiteral("game/bullOff");
 const QString kLastDeviceId = QStringLiteral("device/lastDeviceId");
 const QString kBoardSimulator = QStringLiteral("device/boardSimulatorEnabled");
 const QString kLocalCameraIds = QStringLiteral("device/localCameraIds");
@@ -31,6 +32,7 @@ constexpr int kDefaultCheckInRule = static_cast<int>(core::CheckInRule::Straight
 constexpr int kDefaultLegsToWinSet = 3;
 constexpr int kDefaultSetsToWinMatch = 1;
 constexpr bool kDefaultAutoConnect = true;
+constexpr bool kDefaultBullOff = false;
 constexpr int kDefaultTheme = 0; // Theme::System
 
 bool isValidCheckoutRule(int rule)
@@ -194,6 +196,20 @@ void SettingsController::setLastPlayerIds(const QVariantList &ids)
     }
     mSettings.setValue(kLastPlayerIds, ids);
     emit lastPlayerIdsChanged();
+}
+
+bool SettingsController::getBullOff() const
+{
+    return mSettings.value(kBullOff, kDefaultBullOff).toBool();
+}
+
+void SettingsController::setBullOff(bool enabled)
+{
+    if (enabled == getBullOff()) {
+        return;
+    }
+    mSettings.setValue(kBullOff, enabled);
+    emit bullOffChanged();
 }
 
 bool SettingsController::getAutoConnectDevice() const

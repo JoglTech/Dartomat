@@ -4,6 +4,7 @@
 #include <QQmlEngine>
 #include <QSet>
 #include <QString>
+#include <QStringList>
 #include <QVariantMap>
 #include <algorithm>
 #include <string>
@@ -56,6 +57,8 @@ GameController::GameController(storage::Database *database, QObject *parent)
     , mDatabase(database)
     , mGame(core::createGame(core::GameType::X01))
     , mMatchConfirmed(false)
+    , mBullOffActive(false)
+    , mBullOffGameType(0)
 {
 }
 
@@ -163,9 +166,16 @@ QVariantList GameController::getPlayers() const
     const auto &gamePlayers = mGame->getPlayers();
     const bool inProgress = mGame->getState() == core::GameState::InProgress;
 
+    const auto *x01 = dynamic_cast<const core::X01Game *>(mGame.get());
+
     for (std::size_t i = 0; i < gamePlayers.size(); ++i) {
         const int index = static_cast<int>(i);
         players.append(QVariantMap {
+            // 3-dart averages, X01 only (-1 otherwise; 0 darts: nothing to show yet).
+            { QStringLiteral("legAverage"), x01 ? x01->getLegAverage(index) : -1.0 },
+            { QStringLiteral("matchAverage"), x01 ? x01->getMatchAverage(index) : -1.0 },
+            { QStringLiteral("legDarts"), x01 ? x01->getLegDarts(index) : 0 },
+            { QStringLiteral("matchDarts"), x01 ? x01->getMatchDarts(index) : 0 },
             { QStringLiteral("storageId"), i < mStoragePlayerIds.size() ? mStoragePlayerIds[i] : -1 },
             { QStringLiteral("name"), QString::fromStdString(gamePlayers[i].getName()) },
             { QStringLiteral("score"), gamePlayers[i].getScore() },
@@ -320,10 +330,93 @@ int GameController::getSetsToWinMatch() const
 
 bool GameController::canUndo() const
 {
+    if (mBullOffActive) {
+        return mBullOff.canUndo();
+    }
     return !mMatchConfirmed && mGame->canUndo();
 }
 
+bool GameController::isBullOffActive() const
+{
+    return mBullOffActive;
+}
+
+QVariantList GameController::getBullOffPlayers() const
+{
+    QVariantList players;
+    if (!mBullOffActive) {
+        return players;
+    }
+    const auto &gamePlayers = mGame->getPlayers();
+    for (std::size_t i = 0; i < gamePlayers.size(); ++i) {
+        const int index = static_cast<int>(i);
+        const auto &thrown = mBullOff.getThrow(index);
+        players.append(QVariantMap {
+            { QStringLiteral("name"), QString::fromStdString(gamePlayers[i].getName()) },
+            { QStringLiteral("throwing"), mBullOff.getThrower() == index },
+            { QStringLiteral("competing"), mBullOff.isCompeting(index) },
+            { QStringLiteral("thrown"), thrown.has_value() },
+            { QStringLiteral("sector"), thrown ? thrown->dart.getSector() : 0 },
+            { QStringLiteral("ring"), thrown ? static_cast<int>(thrown->dart.getRing()) : 0 },
+            { QStringLiteral("distance"), thrown ? thrown->distanceMm : -1.0 },
+        });
+    }
+    return players;
+}
+
+int GameController::getBullOffRound() const
+{
+    return mBullOff.getRound();
+}
+
+bool GameController::startBullOff(const QVariantList &playerIds, int gameType, const QVariantMap &options)
+{
+    // Sets the match up in line-up order (and validates it); play only
+    // starts once the bull-off is decided.
+    if (!startMatch(playerIds, gameType, options)) {
+        return false;
+    }
+    mBullOffLineUp = playerIds;
+    mBullOffGameType = gameType;
+    mBullOffOptions = options;
+    mBullOff.start(static_cast<int>(mStoragePlayerIds.size()));
+    mBullOffActive = !mBullOff.isDecided();
+    emit gameChanged();
+    return true;
+}
+
+void GameController::decideBullOff(int playerIndex)
+{
+    if (!mBullOffActive) {
+        return;
+    }
+    mBullOff.decide(playerIndex);
+    if (mBullOff.isDecided()) {
+        finishBullOff();
+    }
+}
+
+void GameController::finishBullOff()
+{
+    const std::vector<int> order = mBullOff.getOrder();
+    QVariantList ordered;
+    for (const int index : order) {
+        ordered.append(mBullOffLineUp.value(index));
+    }
+    const QString winner = QString::fromStdString(mGame->getPlayers()[order.front()].getName());
+    mBullOffActive = false;
+    beginMatch(ordered, mBullOffGameType, mBullOffOptions, false);
+    emit bullOffDecided(winner);
+}
+
 bool GameController::startMatch(const QVariantList &playerIds, int gameType, const QVariantMap &options)
+{
+    mBullOffActive = false;
+    mBullOffLineUp.clear();
+    return beginMatch(playerIds, gameType, options, true);
+}
+
+bool GameController::beginMatch(const QVariantList &playerIds, int gameType, const QVariantMap &options, bool announce)
 {
     core::GameConfig config;
     if (!mDatabase || playerIds.isEmpty() || !configFromMap(gameType, options, config)) {
@@ -359,7 +452,9 @@ bool GameController::startMatch(const QVariantList &playerIds, int gameType, con
     mMatchThrows.clear();
     mMatchConfirmed = false;
 
-    emit gameStarted(playerIds);
+    if (announce) {
+        emit gameStarted(playerIds);
+    }
     emit gameChanged();
     return true;
 }
@@ -378,6 +473,12 @@ bool GameController::startGame(const QVariantList &playerIds, int startingScore,
 
 bool GameController::rematch()
 {
+    if (!mBullOffLineUp.isEmpty()) {
+        // Bull off again, from the original line-up.
+        const QVariantList lineUp = mBullOffLineUp;
+        const QVariantMap options = mBullOffOptions;
+        return startBullOff(lineUp, mBullOffGameType, options);
+    }
     if (mStoragePlayerIds.empty()) {
         return false;
     }
@@ -388,7 +489,7 @@ bool GameController::rematch()
     return startMatch(ids, static_cast<int>(mGame->getType()), getGameOptions());
 }
 
-void GameController::recordHit(int sector, int ring)
+void GameController::recordHit(int sector, int ring, double distanceMm)
 {
     if (mGame->getState() != core::GameState::InProgress) {
         return;
@@ -399,6 +500,25 @@ void GameController::recordHit(int sector, int ring)
         : core::Score();
     if (!score.isValid()) {
         emit invalidHit(sector, ring);
+        return;
+    }
+    if (mBullOffActive) {
+        const int round = mBullOff.getRound();
+        mBullOff.record(score.getDart(), distanceMm);
+        if (mBullOff.isDecided()) {
+            finishBullOff();
+            return;
+        }
+        if (mBullOff.getRound() != round) {
+            QStringList tied;
+            for (int i = 0; i < static_cast<int>(mGame->getPlayers().size()); ++i) {
+                if (mBullOff.isCompeting(i)) {
+                    tied.append(QString::fromStdString(mGame->getPlayers()[i].getName()));
+                }
+            }
+            emit bullOffTied(tied);
+        }
+        emit gameChanged();
         return;
     }
     if (mGame->isTurnComplete()) {
@@ -464,6 +584,11 @@ void GameController::undoLastThrow()
     if (!canUndo()) {
         return;
     }
+    if (mBullOffActive) {
+        mBullOff.undo();
+        emit gameChanged();
+        return;
+    }
 
     mGame->undoLastThrow();
     // The game's undo stack only covers the current leg, and every entry
@@ -476,7 +601,7 @@ void GameController::undoLastThrow()
 
 void GameController::nextTurn()
 {
-    if (mGame->getState() != core::GameState::InProgress) {
+    if (mBullOffActive || mGame->getState() != core::GameState::InProgress) {
         return;
     }
 
@@ -494,7 +619,8 @@ void GameController::nextTurn()
 
 void GameController::handleBoardTakeout()
 {
-    if (mGame->getDartsThrownInCurrentTurn() == 0) {
+    // During the bull-off the darts are pulled after each round.
+    if (mBullOffActive || mGame->getDartsThrownInCurrentTurn() == 0) {
         return;
     }
     nextTurn();
@@ -540,6 +666,8 @@ bool GameController::confirmMatchResult()
 
 void GameController::abandonGame()
 {
+    mBullOffActive = false;
+    mBullOffLineUp.clear();
     mGame = core::createGame(core::GameType::X01);
     mStoragePlayerIds.clear();
     mMatchThrows.clear();

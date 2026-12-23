@@ -23,6 +23,14 @@ struct X01Rules
 {
     std::vector<bool> checkedIn;
     bool checkedInAtTurnStart = false;
+
+    // For the 3-dart averages, per player: points scored and darts thrown
+    // in this leg and in the whole match. A bust takes its turn's points
+    // back; its darts still count.
+    std::vector<int> legPoints;
+    std::vector<int> legDarts;
+    std::vector<int> matchPoints;
+    std::vector<int> matchDarts;
 };
 
 class X01Game : public GameWithRules<X01Rules>
@@ -33,6 +41,13 @@ public:
     std::string getTargetText() const override;
 
     bool isCheckedIn(int playerIndex) const;
+
+    // 3-dart averages so far (points per dart x 3), live while a turn is
+    // being thrown; 0 before the first dart.
+    double getLegAverage(int playerIndex) const;
+    double getMatchAverage(int playerIndex) const;
+    int getLegDarts(int playerIndex) const;
+    int getMatchDarts(int playerIndex) const;
 
     // Whether the current player's next dart can finish the leg (for the
     // checkout statistics).
@@ -46,6 +61,9 @@ protected:
     void onLegStart() override;
     void onTurnStart() override;
     ThrowOutcome applyDart(const Dart &dart) override;
+
+private:
+    ThrowOutcome scoreDart(const Dart &dart);
 };
 
 // --- Cricket ---------------------------------------------------------------

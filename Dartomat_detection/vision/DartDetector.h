@@ -26,7 +26,7 @@ enum class DetectorError
     CameraLost = 2, // stopped working while running
     NotCalibrated = 3, // can't make out the board; it keeps trying
     DartNotRecognized = 4, // something new is in the board, but its field is unknown
-    DartFellOut = 5, // a dart that was reported before
+    // 5 was DartFellOut, no longer reported: pulled darts were taken for it
     TooDark = 6,
     DartUncertain = 7, // the dart just reported may be in the neighbouring field
     Restless = 8 // something in the pictures moves or flickers all the time

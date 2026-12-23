@@ -17,6 +17,11 @@ bool opensLeg(const Dart &dart, CheckInRule rule)
     return false;
 }
 
+double threeDartAverage(int points, int darts)
+{
+    return darts > 0 ? 3.0 * points / darts : 0.0;
+}
+
 bool finishesLeg(const Dart &dart, CheckoutRule rule)
 {
     switch (rule) {
@@ -43,6 +48,12 @@ void X01Game::onLegStart()
         player(i).setScore(getConfig().startingScore);
     }
     mRules.checkedIn.assign(playerCount(), getConfig().checkInRule == CheckInRule::StraightIn);
+    mRules.legPoints.assign(playerCount(), 0);
+    mRules.legDarts.assign(playerCount(), 0);
+    if (getCurrentSetNumber() == 1 && getCurrentLegNumberInSet() == 1) { // a new match
+        mRules.matchPoints.assign(playerCount(), 0);
+        mRules.matchDarts.assign(playerCount(), 0);
+    }
 }
 
 void X01Game::onTurnStart()
@@ -51,6 +62,21 @@ void X01Game::onTurnStart()
 }
 
 ThrowOutcome X01Game::applyDart(const Dart &dart)
+{
+    const int index = currentPlayer();
+    const int scoreBefore = getPlayers()[index].getScore();
+    const ThrowOutcome outcome = scoreDart(dart);
+
+    // Whatever the dart did to the score -- a bust gives the turn's points back.
+    const int points = scoreBefore - getPlayers()[index].getScore();
+    mRules.legPoints[index] += points;
+    mRules.matchPoints[index] += points;
+    ++mRules.legDarts[index];
+    ++mRules.matchDarts[index];
+    return outcome;
+}
+
+ThrowOutcome X01Game::scoreDart(const Dart &dart)
 {
     const int index = currentPlayer();
     Player &thrower = player(index);
@@ -106,6 +132,34 @@ std::string X01Game::getTargetText() const
 bool X01Game::isCheckedIn(int playerIndex) const
 {
     return mRules.checkedIn[playerIndex];
+}
+
+double X01Game::getLegAverage(int playerIndex) const
+{
+    if (playerIndex < 0 || playerIndex >= static_cast<int>(mRules.legDarts.size())) {
+        return 0.0;
+    }
+    return threeDartAverage(mRules.legPoints[playerIndex], mRules.legDarts[playerIndex]);
+}
+
+int X01Game::getLegDarts(int playerIndex) const
+{
+    const auto index = static_cast<std::size_t>(playerIndex);
+    return playerIndex >= 0 && index < mRules.legDarts.size() ? mRules.legDarts[index] : 0;
+}
+
+int X01Game::getMatchDarts(int playerIndex) const
+{
+    const auto index = static_cast<std::size_t>(playerIndex);
+    return playerIndex >= 0 && index < mRules.matchDarts.size() ? mRules.matchDarts[index] : 0;
+}
+
+double X01Game::getMatchAverage(int playerIndex) const
+{
+    if (playerIndex < 0 || playerIndex >= static_cast<int>(mRules.matchDarts.size())) {
+        return 0.0;
+    }
+    return threeDartAverage(mRules.matchPoints[playerIndex], mRules.matchDarts[playerIndex]);
 }
 
 bool X01Game::isCheckoutAttempt() const

@@ -16,6 +16,11 @@ QtObject {
     // to side-by-side layouts (tablets, notebooks).
     readonly property int wideBreakpoint: 760
 
+    // A 3-dart average, "–" before the first dart.
+    function averageText(average, darts) {
+        return darts > 0 ? average.toFixed(1) : "–"
+    }
+
     // Short label for a dart, e.g. "T20", "D5", "7", "25", "BULL", "–".
     // `ring` is a GameController.Ring value.
     function dartLabel(sector, ring) {

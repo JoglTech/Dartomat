@@ -33,7 +33,9 @@ enum class DeviceMessageType
 class DeviceMessage
 {
 public:
-    static DeviceMessage hit(int sector, Ring ring);
+    // distanceMm: how far from the board's centre the dart is, if known
+    // (negative: not known). Used to decide a bull-off.
+    static DeviceMessage hit(int sector, Ring ring, double distanceMm = -1.0);
     static DeviceMessage capabilities(const DeviceCapabilities &capabilities);
     static DeviceMessage heartbeat();
     static DeviceMessage error(int code, std::string message);
@@ -46,6 +48,7 @@ public:
     // Meaningful only when getType() == Hit.
     int getHitSector() const;
     Ring getHitRing() const;
+    double getHitDistance() const; // negative: not known
 
     // Meaningful only when getType() == Capabilities.
     const DeviceCapabilities &getCapabilities() const;
@@ -60,6 +63,7 @@ private:
     DeviceMessageType mType;
     int mHitSector;
     Ring mHitRing;
+    double mHitDistance;
     DeviceCapabilities mCapabilities;
     int mErrorCode;
     std::string mErrorMessage;

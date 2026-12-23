@@ -6,6 +6,7 @@
 #include <iostream>
 #include <string>
 
+#include "core/game/BullOff.h"
 #include "core/game/Games.h"
 
 using namespace dartomat::core;
@@ -87,6 +88,88 @@ void testX01DoubleIn()
 
     game.recordThrow(kInnerBull);
     expect(score(game, 1) == 251, "double in: the bullseye opens too");
+}
+
+bool near(double value, double expected)
+{
+    return value > expected - 0.01 && value < expected + 0.01;
+}
+
+void testX01Averages()
+{
+    X01Game game;
+    GameConfig config = configFor(GameType::X01);
+    config.startingScore = 101;
+    config.legsToWinSet = 2;
+    game.startGame({ "Alice", "Bob" }, config);
+    expect(near(game.getLegAverage(0), 0) && near(game.getMatchAverage(0), 0), "averages: 0 before the first dart");
+
+    game.recordThrow(t(20)); // 41 left
+    expect(near(game.getLegAverage(0), 180) && near(game.getMatchAverage(0), 180), "averages: live after one dart");
+    game.recordThrow(s(1));
+    game.undoLastThrow();
+    expect(near(game.getLegAverage(0), 180), "averages: undo takes the dart back");
+    game.recordThrow(s(1)); // 40 left
+    game.recordThrow(d(20)); // checkout: 101 in 3 darts
+    expect(near(game.getLegAverage(0), 101) && near(game.getMatchAverage(0), 101), "averages: 101 in 3 darts");
+    expect(near(game.getLegAverage(1), 0), "averages: Bob hasn't thrown");
+
+    game.startNextLeg(); // Bob starts
+    expect(near(game.getLegAverage(0), 0) && near(game.getMatchAverage(0), 101), "averages: a new leg starts at 0");
+    turn(game, { kMiss, kMiss, kMiss });
+    game.recordThrow(t(20)); // 41 left
+    game.recordThrow(t(20)); // bust: the turn counts 0
+    expect(game.isTurnBust(), "averages: Alice busts");
+    expect(near(game.getLegAverage(0), 0), "averages: a bust scores nothing, its darts count");
+    expect(near(game.getMatchAverage(0), 101.0 * 3 / 5), "averages: match over both legs");
+}
+
+void testBullOff()
+{
+    BullOff bullOff;
+    bullOff.start(3);
+    expect(bullOff.isRunning() && bullOff.getThrower() == 0, "bull-off: the first in the line-up throws first");
+    bullOff.record(s(20), 80.0);
+    bullOff.record(kOuterBull, 10.0);
+    expect(bullOff.getThrower() == 2, "bull-off: in line-up order");
+    bullOff.record(s(3), 60.0);
+    expect(bullOff.isDecided() && bullOff.getWinner() == 1, "bull-off: the outer bull is closest");
+    expect(bullOff.getOrder() == std::vector<int>({ 1, 2, 0 }), "bull-off: the winner starts, then round the table");
+
+    BullOff close;
+    close.start(2);
+    close.record(s(20), 40.0);
+    close.record(s(1), 35.0);
+    expect(close.getWinner() == 1, "bull-off: outside the bull, the distance decides");
+
+    BullOff tie;
+    tie.start(3);
+    tie.record(kInnerBull);
+    tie.record(s(5), 30.0);
+    tie.record(kInnerBull);
+    expect(tie.isRunning() && tie.getRound() == 2, "bull-off: two bullseyes are a tie");
+    expect(tie.isCompeting(0) && tie.isCompeting(2) && !tie.isCompeting(1), "bull-off: only the tied throw again");
+    expect(tie.getThrower() == 2, "bull-off: in reverse order");
+    tie.record(kOuterBull);
+    tie.undo();
+    expect(tie.getThrower() == 2 && tie.canUndo(), "bull-off: undo takes the dart back");
+    tie.record(kOuterBull);
+    tie.record(kMiss);
+    expect(tie.getWinner() == 2 && tie.getOrder() == std::vector<int>({ 2, 0, 1 }), "bull-off: decided in round 2");
+
+    BullOff keypad;
+    keypad.start(2);
+    keypad.record(s(20));
+    keypad.record(s(1));
+    expect(keypad.isRunning(), "bull-off: without distances two singles can't be told apart");
+    keypad.decide(1);
+    expect(keypad.getWinner() == 1, "bull-off: it can be decided by hand");
+
+    BullOff sameDistance;
+    sameDistance.start(2);
+    sameDistance.record(s(20), 40.2);
+    sameDistance.record(s(1), 40.0);
+    expect(sameDistance.isRunning(), "bull-off: practically the same distance is a tie");
 }
 
 void testX01MasterIn()
@@ -678,6 +761,8 @@ void testFactory()
 int main()
 {
     testX01DoubleIn();
+    testX01Averages();
+    testBullOff();
     testX01MasterIn();
     testX01BustRevertsOpening();
     testX01OpeningDartCanFinish();

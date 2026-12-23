@@ -20,7 +20,6 @@ enum class BoardEventType
     Dart, // one more dart in the board
     DartRemoved, // a single one is gone, others remain
     DartsRemoved, // several at once are gone, others remain
-    DartFellOut, // the one last removed wasn't pulled out: the game goes on
     Takeout, // the board is empty again
     Unclear, // something of a dart's size changed that isn't recognized as one
     Disturbed, // something large changed for good, like the light or a camera's position
@@ -96,12 +95,13 @@ private:
         Understood
     };
 
-    // What a removal means shows only in what happens next.
+    // Darts are being pulled, but the board isn't empty (yet, or as far as
+    // known). Every removal counts as pulling: darts don't fall out often
+    // enough to risk ending turns wrongly (or not at all) because of them.
     enum class Pending
     {
         Nothing,
-        FellOut, // a single dart: fell out unless more are pulled
-        Takeout // several, or the empty board isn't known: probably all of them
+        Takeout // ends the turn once the board is empty, at rest, or the next dart arrives
     };
 
     void reset();

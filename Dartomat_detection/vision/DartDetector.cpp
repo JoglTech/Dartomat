@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <iomanip>
 #include <sstream>
 #include <utility>
@@ -201,9 +202,6 @@ void DartDetector::onBoardEvent(const BoardEvent &event)
     case BoardEventType::DartsRemoved:
         mLogger.info("Several darts were removed");
         return;
-    case BoardEventType::DartFellOut:
-        emitError(DetectorError::DartFellOut, "A dart fell out, please check the score");
-        return;
     case BoardEventType::Unclear:
         mLogger.warning("Something on the board changed that isn't recognized as a dart: " + event.problem);
         emitError(DetectorError::DartNotRecognized, "Dart not recognized, please enter it");
@@ -245,7 +243,10 @@ void DartDetector::onBoardEvent(const BoardEvent &event)
          << event.dart.disagreement << " mm; " << delay.count() << " ms after it came to rest";
     mLogger.info(text.str());
     if (event.type == BoardEventType::Dart) {
-        emitMessage(toHitMessage(event.dart));
+        // With the distance from the centre, for deciding a bull-off.
+        const common::DeviceMessage field = toHitMessage(event.dart);
+        emitMessage(common::DeviceMessage::hit(field.getHitSector(), field.getHitRing(),
+                                               std::hypot(event.dart.position.x, event.dart.position.y)));
         if (event.dart.disagreement > std::max(kDoubtfulDisagreement, event.dart.wireDistance)) {
             emitError(DetectorError::DartUncertain, "Close to a wire, please check the last dart");
         }

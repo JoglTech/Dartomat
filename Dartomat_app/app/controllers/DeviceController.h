@@ -130,7 +130,7 @@ signals:
 
     // Raw, not-yet-validated hit from the board. `ring` is a
     // core::Ring value (GameController::Ring in QML).
-    void hitReceived(int sector, int ring);
+    void hitReceived(int sector, int ring, double distanceMm);
 
     void deviceErrorReceived(int code, const QString &message);
 
@@ -142,7 +142,7 @@ private slots:
     void onDeviceFound(const QBluetoothDeviceInfo &device);
     void onScanFinished();
     void onConnectionStateChanged(dartomat::device::DeviceConnectionState state);
-    void onHitReceived(int sector, dartomat::core::Ring ring);
+    void onHitReceived(int sector, dartomat::core::Ring ring, double distanceMm);
     void onCapabilitiesReceived(const dartomat::common::DeviceCapabilities &capabilities);
     void onDeviceErrorReceived(int code, const QString &message);
 

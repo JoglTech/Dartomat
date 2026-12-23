@@ -13,7 +13,9 @@ Item {
     property var markers: []
     property bool interactive: true
 
-    signal hit(int sector, int ring)
+    // distanceMm: how far from the centre that is on a real board (the
+    // rings are drawn wider here), for deciding a bull-off.
+    signal hit(int sector, int ring, real distanceMm)
 
     implicitWidth: 320
     implicitHeight: 320
@@ -45,6 +47,18 @@ Item {
     onInteractiveChanged: canvas.requestPaint()
     onWidthChanged: canvas.requestPaint()
     onHeightChanged: canvas.requestPaint()
+
+    // A distance from the centre (as a fraction of the drawn double ring's
+    // outer edge) in mm on a real board: piecewise between the ring edges.
+    function realDistance(r) {
+        const drawn = [0, rInnerBull, rOuterBull, rTrebleIn, rTrebleOut, rDoubleIn, rDoubleOut]
+        const real = [0, 6.35, 15.9, 99, 107, 162, 170]
+        for (let i = 1; i < drawn.length; ++i) {
+            if (r <= drawn[i])
+                return real[i - 1] + (r - drawn[i - 1]) / (drawn[i] - drawn[i - 1]) * (real[i] - real[i - 1])
+        }
+        return 170 * r
+    }
 
     // Maps a point to { sector, ring, index, inner, outer }: index is the
     // position in sectorOrder (-1 for bull/miss), inner/outer the zone's
@@ -265,7 +279,9 @@ Item {
             const zone = root.zoneAt(mouse.x, mouse.y)
             root.flashZone = zone
             flashTimer.restart()
-            root.hit(zone.sector, zone.ring)
+            const dx = mouse.x - root.width / 2
+            const dy = mouse.y - root.height / 2
+            root.hit(zone.sector, zone.ring, root.realDistance(Math.sqrt(dx * dx + dy * dy) / root.boardRadius))
         }
     }
 
