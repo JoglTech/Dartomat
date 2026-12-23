@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Builds the self-contained macOS app and a .dmg to install it from.
 #
-#   Dartomat_app/tools/package_macos.sh [--with-detection]
+#   Dartomat_app/tools/package_macos.sh
 #
 # Result: build-macos/Dartomat-<version>.dmg with Dartomat.app (for Apple
 # Silicon and Intel Macs, Qt inside) and a link to /Applications to drag it
 # onto.
 #
-# --with-detection: the app can also detect the darts itself with cameras
-# connected to the Mac (all-in-one mode). Needs the small OpenCV from
-# Dartomat_detection/setup/build_opencv.sh (in build-deps/opencv, else set
-# OPENCV_DIR to its lib/cmake/opencv4); it is linked into the app. Result:
-# build-macos-detection/Dartomat-<version>-detection.dmg.
+# The app can also detect the darts itself with cameras connected to the Mac
+# (all-in-one mode, switched on in its settings). For that the small OpenCV
+# of Dartomat_detection/setup/build_opencv.sh is linked in; it is built
+# first if build-deps/opencv doesn't have it yet (takes a few minutes; or
+# set OPENCV_DIR to another one's lib/cmake/opencv4).
 #
 # Signing: without anything set, the app is signed ad hoc. That runs on this
 # Mac; other Macs refuse a downloaded copy until it is opened once with
@@ -34,20 +34,24 @@ version="$(sed -nE 's/^[[:space:]]*VERSION ([0-9.]+)$/\1/p' "$root/Dartomat_app/
 
 build="$root/build-macos"
 name="Dartomat-$version"
-detection_args=(-DDARTOMAT_WITH_LOCAL_DETECTION=OFF)
-if [[ "${1:-}" == "--with-detection" ]]; then
-    opencv="${OPENCV_DIR:-$root/build-deps/opencv/lib/cmake/opencv4}"
-    if [[ ! -f "$opencv/OpenCVConfig.cmake" ]]; then
-        echo "No OpenCV in $opencv -- run Dartomat_detection/setup/build_opencv.sh first" >&2
+
+opencv="${OPENCV_DIR:-$root/build-deps/opencv/lib/cmake/opencv4}"
+if [[ ! -f "$opencv/OpenCVConfig.cmake" ]]; then
+    if [[ -n "${OPENCV_DIR:-}" ]]; then
+        echo "No OpenCV in $opencv" >&2
         exit 1
     fi
-    build="$root/build-macos-detection"
-    name="Dartomat-$version-detection"
-    detection_args=(-DDARTOMAT_WITH_LOCAL_DETECTION=ON -DOpenCV_DIR="$opencv")
+    "$root/Dartomat_detection/setup/build_opencv.sh"
+fi
+# A build folder from before the detection was always part of the app:
+# switching it over leaves parts unbuilt, so start afresh.
+if grep -q "DARTOMAT_WITH_LOCAL_DETECTION:BOOL=OFF" "$build/CMakeCache.txt" 2>/dev/null; then
+    rm -rf "$build"
 fi
 
 "$qt/bin/qt-cmake" -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DDARTOMAT_BUILD_TESTS=OFF "${detection_args[@]}"
+    -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DDARTOMAT_BUILD_TESTS=OFF \
+    -DDARTOMAT_WITH_LOCAL_DETECTION=ON -DOpenCV_DIR="$opencv"
 cmake --build "$build"
 
 app="$build/Dartomat_app/app/Dartomat.app"

@@ -53,6 +53,9 @@ class SettingsController : public QObject
     // All-in-one mode (DeviceController.localDetectionSupported): the
     // cameras on this computer to use, and a recording to play instead
     // (developer option; empty: use the cameras).
+    // The detection with cameras on this computer is offered (Mac, Windows,
+    // Linux). Off by default: most use a Dartomat board.
+    Q_PROPERTY(bool localDetectionEnabled READ getLocalDetectionEnabled WRITE setLocalDetectionEnabled NOTIFY localDetectionEnabledChanged)
     Q_PROPERTY(QStringList localCameraIds READ getLocalCameraIds WRITE setLocalCameraIds NOTIFY localCameraIdsChanged)
     Q_PROPERTY(QString localReplayFolder READ getLocalReplayFolder WRITE setLocalReplayFolder NOTIFY localReplayFolderChanged)
 
@@ -116,6 +119,8 @@ public:
     bool getBoardSimulatorEnabled() const;
     void setBoardSimulatorEnabled(bool enabled);
 
+    bool getLocalDetectionEnabled() const;
+    void setLocalDetectionEnabled(bool enabled);
     QStringList getLocalCameraIds() const;
     void setLocalCameraIds(const QStringList &ids);
 
@@ -140,6 +145,7 @@ signals:
     void bullOffChanged();
     void lastDeviceIdChanged();
     void boardSimulatorEnabledChanged();
+    void localDetectionEnabledChanged();
     void localCameraIdsChanged();
     void localReplayFolderChanged();
     void themeChanged();

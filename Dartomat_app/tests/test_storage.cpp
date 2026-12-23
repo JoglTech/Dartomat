@@ -297,6 +297,11 @@ void testMigrationFromVersion1()
                "old games become X01 with straight in");
         const PlayerStatistics stats = db.getPlayerStatistics(players[0].id);
         expect(stats.totalThrows == 1 && stats.totalPoints == 60 && stats.gamesWon == 1, "old throws still count");
+        const auto details = db.getGameDetails(history[0].id);
+        expect(details && details->throws.size() == 1 && details->throws[0].source == DartSource::Unknown,
+               "where old darts came from is unknown");
+        const Database::BoardAccuracy accuracy = db.getBoardAccuracy();
+        expect(accuracy.detected == 0 && accuracy.corrected == 0, "so they don't count for the board's accuracy");
     }
     {
         Database db;
@@ -304,6 +309,83 @@ void testMigrationFromVersion1()
     }
 
     QFile::remove(path);
+}
+
+void testMigrationFromVersion2()
+{
+    const QString path = QDir::tempPath() + QStringLiteral("/dartomat_test_migration2_%1.sqlite").arg(QCoreApplication::applicationPid());
+    QFile::remove(path);
+    {
+        Database db; // a current one, then made to look like version 2
+        db.open(path.toStdString());
+        const int alice = db.addPlayer("Alice");
+        GameResult result;
+        result.config.type = GameType::Highscore;
+        result.playerIds = { alice };
+        result.setsWonByPlayer = { 1 };
+        result.winnerPlayerId = alice;
+        RecordedThrow dart;
+        dart.playerId = alice;
+        dart.setNumber = 1;
+        dart.legNumber = 1;
+        dart.sector = 20;
+        dart.ring = Ring::Treble;
+        result.throws = { dart };
+        expect(db.saveCompletedGame(result) > 0, "version 2: a game saved");
+    }
+    {
+        QSqlDatabase old = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("v2"));
+        old.setDatabaseName(path);
+        old.open();
+        QSqlQuery query(old);
+        expect(query.exec(QStringLiteral("ALTER TABLE throws DROP COLUMN source"))
+                   && query.exec(QStringLiteral("UPDATE schema_info SET version = 2")),
+               "version 2: the source column taken out");
+        old.close();
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("v2"));
+    {
+        Database db;
+        expect(db.open(path.toStdString()), "a version 2 database opens");
+        const auto history = db.getGameHistory();
+        expect(history.size() == 1 && history[0].config.type == GameType::Highscore, "the migration keeps the games");
+        const auto details = db.getGameDetails(history[0].id);
+        expect(details && details->throws.size() == 1 && details->throws[0].source == DartSource::Unknown,
+               "and the throws, source unknown");
+    }
+    QFile::remove(path);
+}
+
+void testDartSourcesAndBoardAccuracy()
+{
+    Database db;
+    db.open(":memory:");
+    const int alice = db.addPlayer("Alice");
+    GameResult result;
+    result.config.type = GameType::Highscore;
+    result.playerIds = { alice };
+    result.setsWonByPlayer = { 1 };
+    result.winnerPlayerId = alice;
+    const DartSource sources[] = { DartSource::Board, DartSource::Board, DartSource::Board, DartSource::Corrected,
+                                   DartSource::Manual, DartSource::Unknown };
+    for (const DartSource source : sources) {
+        RecordedThrow dart;
+        dart.playerId = alice;
+        dart.setNumber = 1;
+        dart.legNumber = 1;
+        dart.sector = 20;
+        dart.ring = Ring::Single;
+        dart.source = source;
+        result.throws.push_back(dart);
+    }
+    const int id = db.saveCompletedGame(result);
+    const auto details = db.getGameDetails(id);
+    expect(details && details->throws.size() == 6 && details->throws[3].source == DartSource::Corrected
+               && details->throws[4].source == DartSource::Manual,
+           "where each dart came from is saved");
+    const Database::BoardAccuracy accuracy = db.getBoardAccuracy();
+    expect(accuracy.detected == 3 && accuracy.corrected == 1,
+           "the board got 3 right and 1 wrong; darts without a board don't count");
 }
 
 } // namespace
@@ -318,6 +400,8 @@ int main(int argc, char *argv[])
     testPlayerStatistics();
     testOtherGamesRoundTrip();
     testMigrationFromVersion1();
+    testMigrationFromVersion2();
+    testDartSourcesAndBoardAccuracy();
     testDataPersistsAcrossReopen();
 
     if (gFailures > 0) {

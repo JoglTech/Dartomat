@@ -221,79 +221,95 @@ Page {
 
                 readonly property var chosen: SettingsController.localCameraIds
 
+                AppSwitch {
+                    Layout.fillWidth: true
+                    text: qsTr("Detect darts with cameras on this computer")
+                    checked: SettingsController.localDetectionEnabled
+                    onToggled: SettingsController.localDetectionEnabled = checked
+                }
+
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("Dartomat can detect the darts itself with 2 or 3 cameras connected to this computer. Choose them here, then search for boards and connect to “Cameras (local)”.")
+                    text: SettingsController.localDetectionEnabled
+                          ? qsTr("Choose 2 or 3 cameras connected to this computer, then search for boards and connect to “Cameras (local)”.")
+                          : qsTr("Instead of a Dartomat board, the app can detect the darts itself with 2 or 3 cameras connected to this computer.")
                     color: Theme.colors.textMuted
                     font.pixelSize: Theme.fonts.sizeSmall
                     wrapMode: Text.WordWrap
                 }
 
-                RowLayout {
+                // Everything below only while it's switched on.
+                ColumnLayout {
                     Layout.fillWidth: true
-                    AppButton {
-                        text: qsTr("Find cameras")
-                        enabled: !DeviceController.findingLocalCameras
-                        onClicked: DeviceController.findLocalCameras()
-                    }
-                    BusyIndicator {
-                        visible: DeviceController.findingLocalCameras
-                        running: visible
-                        implicitWidth: 32
-                        implicitHeight: 32
-                    }
-                    Item {
-                        Layout.fillWidth: true
-                    }
-                }
+                    visible: SettingsController.localDetectionEnabled
+                    spacing: Theme.spacing
 
-                Repeater {
-                    model: DeviceController.localCameras
-                    AppSwitch {
-                        required property var modelData
+                    RowLayout {
                         Layout.fillWidth: true
-                        text: modelData.name
-                        checked: camerasCard.chosen.indexOf(modelData.id) >= 0
-                        onToggled: {
-                            const ids = SettingsController.localCameraIds.filter(id => id !== modelData.id)
-                            if (checked)
-                                ids.push(modelData.id)
-                            SettingsController.localCameraIds = ids
+                        AppButton {
+                            text: qsTr("Find cameras")
+                            enabled: !DeviceController.findingLocalCameras
+                            onClicked: DeviceController.findLocalCameras()
+                        }
+                        BusyIndicator {
+                            visible: DeviceController.findingLocalCameras
+                            running: visible
+                            implicitWidth: 32
+                            implicitHeight: 32
+                        }
+                        Item {
+                            Layout.fillWidth: true
                         }
                     }
-                }
 
-                Label {
-                    Layout.fillWidth: true
-                    visible: SettingsController.localReplayFolder.length === 0
-                    text: SettingsController.localCameraIds.length < 2
-                          ? qsTr("Choose at least 2 cameras.")
-                          : qsTr("%1 cameras chosen.").arg(SettingsController.localCameraIds.length)
-                    color: SettingsController.localCameraIds.length < 2 ? Theme.colors.warning : Theme.colors.textMuted
-                    font.pixelSize: Theme.fonts.sizeSmall
-                    wrapMode: Text.WordWrap
-                }
+                    Repeater {
+                        model: DeviceController.localCameras
+                        AppSwitch {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            text: modelData.name
+                            checked: camerasCard.chosen.indexOf(modelData.id) >= 0
+                            onToggled: {
+                                const ids = SettingsController.localCameraIds.filter(id => id !== modelData.id)
+                                if (checked)
+                                    ids.push(modelData.id)
+                                SettingsController.localCameraIds = ids
+                            }
+                        }
+                    }
 
-                Label {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.spacing
-                    text: qsTr("For testing: play a recording instead (its folder)")
-                    color: Theme.colors.text
-                    wrapMode: Text.WordWrap
-                }
-                TextField {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: Theme.touchTarget
-                    text: SettingsController.localReplayFolder
-                    placeholderText: qsTr("Empty: use the cameras")
-                    onEditingFinished: SettingsController.localReplayFolder = text.trim()
-                }
-                Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Changes take effect at the next connect.")
-                    color: Theme.colors.textMuted
-                    font.pixelSize: Theme.fonts.sizeSmall
-                    wrapMode: Text.WordWrap
+                    Label {
+                        Layout.fillWidth: true
+                        visible: SettingsController.localReplayFolder.length === 0
+                        text: SettingsController.localCameraIds.length < 2
+                              ? qsTr("Choose at least 2 cameras.")
+                              : qsTr("%1 cameras chosen.").arg(SettingsController.localCameraIds.length)
+                        color: SettingsController.localCameraIds.length < 2 ? Theme.colors.warning : Theme.colors.textMuted
+                        font.pixelSize: Theme.fonts.sizeSmall
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.topMargin: Theme.spacing
+                        text: qsTr("For testing: play a recording instead (its folder)")
+                        color: Theme.colors.text
+                        wrapMode: Text.WordWrap
+                    }
+                    TextField {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Theme.touchTarget
+                        text: SettingsController.localReplayFolder
+                        placeholderText: qsTr("Empty: use the cameras")
+                        onEditingFinished: SettingsController.localReplayFolder = text.trim()
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Changes take effect at the next connect.")
+                        color: Theme.colors.textMuted
+                        font.pixelSize: Theme.fonts.sizeSmall
+                        wrapMode: Text.WordWrap
+                    }
                 }
             }
 

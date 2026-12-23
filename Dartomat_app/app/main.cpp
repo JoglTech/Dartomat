@@ -60,7 +60,17 @@ int main(int argc, char *argv[])
 
     // Board hits go straight into the game -- no QML involvement.
     QObject::connect(&deviceController, &app::DeviceController::hitReceived,
-                     &gameController, &app::GameController::recordHit);
+                     &gameController, &app::GameController::recordBoardHit);
+    // Hand-entered darts count against the board's accuracy only while a
+    // real board is connected.
+    const auto updateBoardConnected = [&deviceController, &gameController] {
+        gameController.setBoardConnected(deviceController.getConnectionState()
+                                             == app::DeviceController::ConnectionState::Connected
+                                         && !deviceController.isSimulatorConnected());
+    };
+    QObject::connect(&deviceController, &app::DeviceController::connectionStateChanged, &gameController,
+                     updateBoardConnected);
+    updateBoardConnected();
     QObject::connect(&deviceController, &app::DeviceController::takeoutReceived,
                      &gameController, &app::GameController::handleBoardTakeout);
 

@@ -92,6 +92,19 @@ QVariantMap StatisticsController::playerStatistics(int playerId) const
     };
 }
 
+QVariantMap StatisticsController::boardAccuracy() const
+{
+    const storage::Database::BoardAccuracy accuracy
+        = mDatabase ? mDatabase->getBoardAccuracy() : storage::Database::BoardAccuracy {};
+    const int total = accuracy.detected + accuracy.corrected;
+    return QVariantMap {
+        { QStringLiteral("detected"), accuracy.detected },
+        { QStringLiteral("corrected"), accuracy.corrected },
+        { QStringLiteral("total"), total },
+        { QStringLiteral("percent"), total > 0 ? 100.0 * accuracy.detected / total : -1.0 },
+    };
+}
+
 QVariantList StatisticsController::gameTypeStatistics(int playerId) const
 {
     if (!mDatabase) {

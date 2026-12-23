@@ -228,6 +228,11 @@ public:
     // contains duplicates or unknown ids, or an option is out of range.
     Q_INVOKABLE bool startMatch(const QVariantList &playerIds, int gameType, const QVariantMap &options);
 
+    // Replaces dart `index` of the current turn (0-2) with another field,
+    // keeping the darts after it -- for a dart the board got wrong. Returns
+    // false if there is no such dart or the field is impossible.
+    Q_INVOKABLE bool correctDart(int index, int sector, int ring);
+
     // Like startMatch(), but first everybody throws one dart at the bull,
     // in line-up order; the closest starts, the others follow round the
     // table. The match itself starts once that is decided.
@@ -264,8 +269,14 @@ public slots:
     // Ignored unless a match is in progress; impossible combinations
     // (per ScoringEngine) emit invalidHit() instead.
     // distanceMm: from the board's centre if known (board taps, detection),
-    // used by the bull-off only.
+    // used by the bull-off only. Entered by hand -- see recordBoardHit().
     void recordHit(int sector, int ring, double distanceMm = -1.0);
+    // The same for a hit the connected board reported (counts for the
+    // board's accuracy).
+    void recordBoardHit(int sector, int ring, double distanceMm = -1.0);
+    // Whether a real board (not the simulator) is connected: hand-entered
+    // darts then count as corrections of the board.
+    void setBoardConnected(bool connected);
 
     // Passes the turn to the next player. Normally called once the turn is
     // complete; called earlier, the darts not thrown/detected yet are
@@ -303,9 +314,12 @@ signals:
     void bullOffDecided(const QString &playerName);
     // The players named throw at the bull again.
     void bullOffTied(const QStringList &playerNames);
+    // Dart `index` of the current turn was corrected.
+    void dartCorrected(int index);
 
 private:
-    void recordDart(const core::Dart &dart);
+    void recordDart(const core::Dart &dart, storage::DartSource source);
+    void handleHit(int sector, int ring, double distanceMm, bool fromBoard);
     bool beginMatch(const QVariantList &playerIds, int gameType, const QVariantMap &options, bool announce);
     void finishBullOff();
 
@@ -316,6 +330,7 @@ private:
     std::vector<int> mStoragePlayerIds; // parallel to mGame->getPlayers()
     std::vector<storage::RecordedThrow> mMatchThrows;
     bool mMatchConfirmed;
+    bool mBoardConnected;
 
     core::BullOff mBullOff;
     bool mBullOffActive;

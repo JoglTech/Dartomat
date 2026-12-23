@@ -26,6 +26,15 @@ struct StoredPlayer
 // the game -- eventually GameController) since only GameEngine's live
 // rules know whether a given throw was actually a shot at finishing the
 // leg; Storage doesn't re-derive that from sector/ring alone.
+// Where a dart's field came from -- for the board's accuracy.
+enum class DartSource
+{
+    Unknown = 0,   // saved before this was recorded
+    Board = 1,     // detected by a board (or the app's own cameras), kept as it was
+    Corrected = 2, // entered or changed by hand while a board was connected: it got this one wrong or missed it
+    Manual = 3     // by hand without a board (or the simulator), and misses filled in on "Next"
+};
+
 struct RecordedThrow
 {
     int playerId = 0;
@@ -35,6 +44,7 @@ struct RecordedThrow
     core::Ring ring = core::Ring::Miss;
     bool isCheckoutAttempt = false;
     bool isSuccessfulCheckout = false;
+    DartSource source = DartSource::Unknown;
 };
 
 // A completed game, in full: used both as the input to saveCompletedGame()
@@ -112,6 +122,16 @@ public:
 
     // Statistics
     PlayerStatistics getPlayerStatistics(int playerId) const;
+    // How the board did over all saved games: darts it detected right
+    // (kept as they were) and darts that had to be corrected or entered by
+    // hand while it was connected.
+    struct BoardAccuracy
+    {
+        int detected = 0;
+        int corrected = 0;
+    };
+    BoardAccuracy getBoardAccuracy() const;
+
     // Every game the player took part in, oldest first, with all throws.
     std::vector<GameResult> getPlayerGames(int playerId) const;
 

@@ -24,6 +24,7 @@ const QString kLastDeviceId = QStringLiteral("device/lastDeviceId");
 const QString kBoardSimulator = QStringLiteral("device/boardSimulatorEnabled");
 const QString kLocalCameraIds = QStringLiteral("device/localCameraIds");
 const QString kLocalReplayFolder = QStringLiteral("device/localReplayFolder");
+const QString kLocalDetectionEnabled = QStringLiteral("device/localDetection");
 const QString kTheme = QStringLiteral("ui/theme");
 
 constexpr int kDefaultStartingScore = 501;
@@ -266,6 +267,20 @@ void SettingsController::setLocalCameraIds(const QStringList &ids)
     }
     mSettings.setValue(kLocalCameraIds, ids);
     emit localCameraIdsChanged();
+}
+
+bool SettingsController::getLocalDetectionEnabled() const
+{
+    return mSettings.value(kLocalDetectionEnabled, false).toBool();
+}
+
+void SettingsController::setLocalDetectionEnabled(bool enabled)
+{
+    if (enabled == getLocalDetectionEnabled()) {
+        return;
+    }
+    mSettings.setValue(kLocalDetectionEnabled, enabled);
+    emit localDetectionEnabledChanged();
 }
 
 QString SettingsController::getLocalReplayFolder() const

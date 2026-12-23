@@ -48,6 +48,8 @@ public:
     // If set, the recording in this folder is played instead of using the
     // cameras. Takes effect at the next connect.
     void setReplayFolder(const QString &folder);
+    // Switched off, scans don't find it. Takes effect at the next scan.
+    void setEnabled(bool enabled);
     // Where the log and the pictures of unclear darts go.
     void setDataFolder(const QString &folder);
 
@@ -77,6 +79,7 @@ private:
 
     QStringList mCameraIds;
     QString mReplayFolder;
+    bool mEnabled = false;
     QString mDataFolder;
     common::DartomatProtocol mProtocol;
     std::unique_ptr<detection::Logger> mLogger;

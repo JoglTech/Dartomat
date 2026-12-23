@@ -100,6 +100,45 @@ Page {
                 model: PlayerController.players
                 ScrollBar.vertical: ScrollBar {}
 
+                // The board's accuracy, over all saved games.
+                header: Item {
+                    width: playerStats.width
+                    height: boardCard.implicitHeight + Theme.spacing
+                    SectionCard {
+                        id: boardCard
+                        readonly property var accuracy: {
+                            StatisticsController.gameHistory
+                            return StatisticsController.boardAccuracy()
+                        }
+                        width: parent.width
+                        title: qsTr("Board")
+
+                        StatGrid {
+                            visible: boardCard.accuracy.total > 0
+                            columns: playerStats.width >= 520 ? 4 : 2
+                            values: [
+                                { label: qsTr("Recognized correctly"),
+                                  value: qsTr("%1%").arg(boardCard.accuracy.percent.toFixed(1)) },
+                                { label: qsTr("Darts counted"), value: String(boardCard.accuracy.total) },
+                                { label: qsTr("Corrected by hand"), value: String(boardCard.accuracy.corrected) }
+                            ]
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: boardCard.accuracy.total === 0
+                            text: qsTr("No games with a board yet.")
+                            color: Theme.colors.textMuted
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("A dart counts as wrong if it was changed, or entered by hand while the board was connected.")
+                            color: Theme.colors.textMuted
+                            font.pixelSize: Theme.fonts.sizeSmall
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+
                 Label {
                     anchors.centerIn: parent
                     visible: playerStats.count === 0

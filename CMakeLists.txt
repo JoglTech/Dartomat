@@ -23,8 +23,14 @@ option(DARTOMAT_BUILD_APP "Build the Dartomat app" ON)
 option(DARTOMAT_BUILD_DETECTION "Build the dart detection (Raspberry Pi)" OFF)
 option(DARTOMAT_BUILD_TESTS "Build the test suites" ON)
 # All-in-one mode: the app runs the detection itself with cameras on the same
-# computer (Mac, Windows, Linux). Needs OpenCV like the detection.
-option(DARTOMAT_WITH_LOCAL_DETECTION "Build the detection into the app" OFF)
+# computer (Mac, Windows, Linux), switched on in its settings. Part of every
+# desktop app; needs OpenCV like the detection.
+if(IOS OR ANDROID)
+    set(dartomat_local_detection_default OFF)
+else()
+    set(dartomat_local_detection_default ON)
+endif()
+option(DARTOMAT_WITH_LOCAL_DETECTION "Build the detection into the app" ${dartomat_local_detection_default})
 
 if(DARTOMAT_WITH_LOCAL_DETECTION AND (IOS OR ANDROID))
     message(FATAL_ERROR "DARTOMAT_WITH_LOCAL_DETECTION is for Mac, Windows and Linux only")

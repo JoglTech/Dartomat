@@ -107,6 +107,7 @@ struct Fixture
 
     Fixture()
     {
+        detection->setEnabled(true); // the settings switch
         QObject::connect(&manager, &DeviceManager::deviceFound, [this](const QBluetoothDeviceInfo &d) { found.push_back(d); });
         QObject::connect(&manager, &DeviceManager::scanFinished, [this] { scanDone = true; });
         QObject::connect(&manager, &DeviceManager::hitReceived, [this](int s, core::Ring r) { hits.push_back({ s, r }); });
@@ -141,6 +142,9 @@ void testFoundOnlyWithSomethingToRun()
     f.detection->setCameras({});
     f.detection->setReplayFolder(QStringLiteral("/some/recording"));
     expect(f.scan() && f.found.size() == 1, "and with a recording to play");
+
+    f.detection->setEnabled(false);
+    expect(f.scan() && f.found.empty(), "switched off in the settings, it isn't offered");
 }
 
 void testMissingRecording()

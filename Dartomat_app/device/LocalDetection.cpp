@@ -86,9 +86,14 @@ void LocalDetection::setDataFolder(const QString &folder)
     mDataFolder = folder;
 }
 
+void LocalDetection::setEnabled(bool enabled)
+{
+    mEnabled = enabled;
+}
+
 bool LocalDetection::isAvailable() const
 {
-    return !mReplayFolder.isEmpty() || mCameraIds.size() >= kMinCameras;
+    return mEnabled && (!mReplayFolder.isEmpty() || mCameraIds.size() >= kMinCameras);
 }
 
 QList<LocalDetection::Camera> LocalDetection::findCameras()

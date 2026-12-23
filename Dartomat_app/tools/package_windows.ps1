@@ -1,7 +1,7 @@
 # Builds the Windows version of the app: a folder with Dartomat.exe and the
 # Qt it needs, zipped, plus an installer if Inno Setup 6 is installed.
 #
-#   powershell -ExecutionPolicy Bypass -File Dartomat_app\tools\package_windows.ps1 [-QtDir <path>] [-WithDetection]
+#   powershell -ExecutionPolicy Bypass -File Dartomat_app\tools\package_windows.ps1 [-QtDir <path>] [-OpenCVDir <path>]
 #
 # Result: build-windows\packages\Dartomat-<version>-windows-x64.zip (unpack
 # anywhere, start bin\Dartomat.exe) and, with Inno Setup, the matching
@@ -17,32 +17,39 @@
 #   - optional: Inno Setup 6 (https://jrsoftware.org/isinfo.php) for the
 #     installer
 #
-# -WithDetection: the app can also detect the darts itself with cameras
-# connected to the PC (all-in-one mode). Needs the small OpenCV from
-# Dartomat_detection\setup\build_opencv.ps1 (in build-deps\opencv, else
-# pass -OpenCVDir); it is linked into the .exe. Builds in
-# build-windows-detection, the packages are called ...-detection.
+# The app can also detect the darts itself with cameras connected to the PC
+# (all-in-one mode, switched on in its settings). For that the small OpenCV
+# of Dartomat_detection\setup\build_opencv.ps1 is linked into the .exe; it
+# is built first if build-deps\opencv doesn't have it yet (takes a few
+# minutes; or pass -OpenCVDir).
 #
 # The .exe is not signed, so Windows SmartScreen warns when it is started
 # the first time ("More info" > "Run anyway").
 param(
     [string]$QtDir = "C:\Qt\6.11.1\msvc2022_64",
-    [switch]$WithDetection,
     [string]$OpenCVDir = ""
 )
 $ErrorActionPreference = "Stop"
 
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $build = Join-Path $root "build-windows"
-$detectionArgs = @("-DDARTOMAT_WITH_LOCAL_DETECTION=OFF")
-if ($WithDetection) {
-    if (-not $OpenCVDir) { $OpenCVDir = Join-Path $root "build-deps\opencv" }
+if (-not $OpenCVDir) {
+    $OpenCVDir = Join-Path $root "build-deps\opencv"
     if (-not (Test-Path "$OpenCVDir\OpenCVConfig.cmake")) {
-        throw "No OpenCV in $OpenCVDir -- run Dartomat_detection\setup\build_opencv.ps1 first"
+        & powershell -ExecutionPolicy Bypass -File (Join-Path $root "Dartomat_detection\setup\build_opencv.ps1")
+        if ($LASTEXITCODE -ne 0) { throw "Building OpenCV failed" }
     }
-    $build = Join-Path $root "build-windows-detection"
-    $detectionArgs = @("-DDARTOMAT_WITH_LOCAL_DETECTION=ON", "-DOpenCV_DIR=$OpenCVDir", "-DOpenCV_STATIC=ON")
 }
+if (-not (Test-Path "$OpenCVDir\OpenCVConfig.cmake")) {
+    throw "No OpenCV in $OpenCVDir"
+}
+# A build folder from before the detection was always part of the app:
+# switching it over leaves parts unbuilt, so start afresh.
+$cache = Join-Path $build "CMakeCache.txt"
+if ((Test-Path $cache) -and (Select-String -Path $cache -Pattern "DARTOMAT_WITH_LOCAL_DETECTION:BOOL=OFF" -Quiet)) {
+    Remove-Item -Recurse -Force $build
+}
+$detectionArgs = @("-DDARTOMAT_WITH_LOCAL_DETECTION=ON", "-DOpenCV_DIR=$OpenCVDir", "-DOpenCV_STATIC=ON")
 
 if (-not (Test-Path "$QtDir\lib\cmake\Qt6Bluetooth")) {
     throw "No Qt with the Bluetooth module in $QtDir -- pass -QtDir <path to msvc2022_64>"

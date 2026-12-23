@@ -219,6 +219,8 @@ Page {
                 summaryValue: root.isCricket ? String(root.turnMarks)
                     : root.showsTurnTotal ? "" : GameController.targetText
                 summaryLabel: root.isCricket ? qsTr("Marks") : qsTr("Target")
+                editable: root.inProgress && !GameController.bullOffActive
+                onDartClicked: (index) => correctionDialog.openFor(index)
             }
 
             RowLayout {
@@ -322,6 +324,61 @@ Page {
                     enabled: root.inProgress && !GameController.bullOffActive
                     onClicked: GameController.nextTurn()
                 }
+            }
+        }
+    }
+
+    // --- Correcting one dart of the turn ----------------------------------
+    Popup {
+        id: correctionDialog
+
+        property int dartIndex: -1
+        readonly property var dart: dartIndex >= 0 && dartIndex < GameController.currentTurnDarts.length
+            ? GameController.currentTurnDarts[dartIndex] : null
+
+        function openFor(index) {
+            dartIndex = index
+            open()
+        }
+
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(root.width - 2 * Theme.spacing, 480)
+        height: Math.min(root.height - 2 * Theme.spacing, 520)
+        modal: true
+        padding: Theme.padding
+        background: Rectangle {
+            radius: Theme.radius
+            color: Theme.colors.surface
+            border.color: Theme.colors.border
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: Theme.spacing
+            Label {
+                Layout.fillWidth: true
+                text: correctionDialog.dart
+                    ? qsTr("Dart %1 was %2 – what was it?").arg(correctionDialog.dartIndex + 1)
+                        .arg(Theme.dartLabel(correctionDialog.dart.sector, correctionDialog.dart.ring))
+                    : ""
+                color: Theme.colors.text
+                font.pixelSize: Theme.fonts.sizeMedium
+                font.bold: true
+                wrapMode: Text.WordWrap
+            }
+            Keypad {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                onHit: (sector, ring) => {
+                    GameController.correctDart(correctionDialog.dartIndex, sector, ring)
+                    correctionDialog.close()
+                }
+            }
+            AppButton {
+                Layout.fillWidth: true
+                kind: AppButton.Flat
+                text: qsTr("Cancel")
+                onClicked: correctionDialog.close()
             }
         }
     }

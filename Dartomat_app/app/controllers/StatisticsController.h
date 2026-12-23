@@ -55,6 +55,12 @@ public:
     //    values: [{ label, value (text, "–" if none yet) }] }]
     Q_INVOKABLE QVariantList gameTypeStatistics(int playerId) const;
 
+    // How well the board recognizes darts, over all saved games:
+    // { detected, corrected, total, percent (-1 without any) } -- a dart
+    // counts as corrected if it was changed or entered by hand while a board
+    // was connected.
+    Q_INVOKABLE QVariantMap boardAccuracy() const;
+
     // Same shape as one gameHistory entry, plus
     // throws: [{ playerId, setNumber, legNumber, sector, ring, points,
     //            isCheckoutAttempt, isSuccessfulCheckout }].

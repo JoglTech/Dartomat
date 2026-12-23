@@ -57,6 +57,7 @@ GameController::GameController(storage::Database *database, QObject *parent)
     , mDatabase(database)
     , mGame(core::createGame(core::GameType::X01))
     , mMatchConfirmed(false)
+    , mBoardConnected(false)
     , mBullOffActive(false)
     , mBullOffGameType(0)
 {
@@ -491,6 +492,21 @@ bool GameController::rematch()
 
 void GameController::recordHit(int sector, int ring, double distanceMm)
 {
+    handleHit(sector, ring, distanceMm, false);
+}
+
+void GameController::recordBoardHit(int sector, int ring, double distanceMm)
+{
+    handleHit(sector, ring, distanceMm, true);
+}
+
+void GameController::setBoardConnected(bool connected)
+{
+    mBoardConnected = connected;
+}
+
+void GameController::handleHit(int sector, int ring, double distanceMm, bool fromBoard)
+{
     if (mGame->getState() != core::GameState::InProgress) {
         return;
     }
@@ -526,10 +542,71 @@ void GameController::recordHit(int sector, int ring, double distanceMm)
         return;
     }
 
-    recordDart(score.getDart());
+    // A dart entered by hand while a board is connected is one the board
+    // missed or got wrong -- unless it is a miss (bounce-outs).
+    storage::DartSource source = storage::DartSource::Manual;
+    if (fromBoard) {
+        source = mBoardConnected ? storage::DartSource::Board : storage::DartSource::Manual;
+    } else if (mBoardConnected && score.getDart().getRing() != core::Ring::Miss) {
+        source = storage::DartSource::Corrected;
+    }
+    recordDart(score.getDart(), source);
 }
 
-void GameController::recordDart(const core::Dart &dart)
+bool GameController::correctDart(int index, int sector, int ring)
+{
+    if (mBullOffActive || mMatchConfirmed) {
+        return false;
+    }
+    const std::vector<core::Dart> turn = mGame->getCurrentTurnDarts();
+    if (index < 0 || index >= static_cast<int>(turn.size())) {
+        return false;
+    }
+    const core::Score score = isValidRingValue(ring)
+        ? mScoringEngine.validate(sector, static_cast<core::Ring>(ring))
+        : core::Score();
+    if (!score.isValid()) {
+        emit invalidHit(sector, ring);
+        return false;
+    }
+    const core::Dart corrected = score.getDart();
+    const core::Dart &old = turn[static_cast<std::size_t>(index)];
+    if (corrected.getSector() == old.getSector() && corrected.getRing() == old.getRing()) {
+        return true; // nothing to change
+    }
+
+    // Take the turn back to that dart, then throw it again with the right
+    // field and the darts after it as they were.
+    const std::size_t takeBack = turn.size() - static_cast<std::size_t>(index);
+    if (mMatchThrows.size() < takeBack) {
+        return false;
+    }
+    std::vector<std::pair<core::Dart, storage::DartSource>> after;
+    for (std::size_t i = static_cast<std::size_t>(index) + 1; i < turn.size(); ++i) {
+        after.emplace_back(turn[i], mMatchThrows[mMatchThrows.size() - (turn.size() - i)].source);
+    }
+    for (std::size_t i = 0; i < takeBack; ++i) {
+        if (!mGame->canUndo()) {
+            return false; // can't happen within a turn; nothing taken back yet is left as it was
+        }
+        mGame->undoLastThrow();
+        mMatchThrows.pop_back();
+    }
+
+    recordDart(corrected, mBoardConnected ? storage::DartSource::Corrected : storage::DartSource::Manual);
+    for (const auto &[dart, source] : after) {
+        // The corrected dart may have ended the turn (bust) or the leg.
+        if (mGame->getState() != core::GameState::InProgress || mGame->isTurnComplete()) {
+            break;
+        }
+        recordDart(dart, source);
+    }
+    emit dartCorrected(index);
+    emit gameChanged();
+    return true;
+}
+
+void GameController::recordDart(const core::Dart &dart, storage::DartSource source)
 {
     const int playerIndex = mGame->getCurrentPlayerIndex();
     const auto *x01 = dynamic_cast<const core::X01Game *>(mGame.get());
@@ -541,6 +618,7 @@ void GameController::recordDart(const core::Dart &dart)
     recorded.sector = dart.getSector();
     recorded.ring = dart.getRing();
     recorded.isCheckoutAttempt = x01 && x01->isCheckoutAttempt();
+    recorded.source = source;
 
     const core::ThrowOutcome outcome = mGame->recordThrow(dart);
     if (outcome == core::ThrowOutcome::Ignored) {
@@ -610,7 +688,7 @@ void GameController::nextTurn()
     for (int i = 0; i < kDartsPerTurn && !mGame->isTurnComplete()
          && mGame->getState() == core::GameState::InProgress;
          ++i) {
-        recordDart(core::Dart(0, core::Ring::Miss));
+        recordDart(core::Dart(0, core::Ring::Miss), storage::DartSource::Manual);
     }
 
     mGame->endTurn();

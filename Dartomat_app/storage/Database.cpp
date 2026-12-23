@@ -20,7 +20,8 @@ std::atomic<int> gNextConnectionId{0};
 // dropped and recreated.
 //   1: X01 only
 //   2: games.game_type and games.options (JSON with the game's options)
-constexpr int kSchemaVersion = 2;
+//   3: throws.source (DartSource)
+constexpr int kSchemaVersion = 3;
 
 constexpr auto kGameColumns = "id, played_at, game_type, starting_score, checkout_rule, legs_to_win_set, "
                               "sets_to_win_match, winner_player_id, options";
@@ -156,12 +157,17 @@ bool Database::ensureSchema()
         return true;
     }
 
-    if (storedVersion == 1) {
-        // X01-only games: the new columns' defaults describe them exactly.
+    if (storedVersion == 1 || storedVersion == 2) {
+        // The new columns' defaults describe the older games exactly: X01
+        // only (1), where the darts came from unknown (1, 2).
         mDb.transaction();
-        const bool migrated
-            = query.exec(QStringLiteral("ALTER TABLE games ADD COLUMN game_type INTEGER NOT NULL DEFAULT 0"))
-            && query.exec(QStringLiteral("ALTER TABLE games ADD COLUMN options TEXT NOT NULL DEFAULT ''"))
+        bool migrated = true;
+        if (storedVersion == 1) {
+            migrated = query.exec(QStringLiteral("ALTER TABLE games ADD COLUMN game_type INTEGER NOT NULL DEFAULT 0"))
+                && query.exec(QStringLiteral("ALTER TABLE games ADD COLUMN options TEXT NOT NULL DEFAULT ''"));
+        }
+        migrated = migrated
+            && query.exec(QStringLiteral("ALTER TABLE throws ADD COLUMN source INTEGER NOT NULL DEFAULT 0"))
             && query.exec(QStringLiteral("UPDATE schema_info SET version = %1").arg(kSchemaVersion));
         if (migrated && mDb.commit()) {
             return true;
@@ -214,7 +220,8 @@ bool Database::ensureSchema()
                         "sector INTEGER NOT NULL,"
                         "ring INTEGER NOT NULL,"
                         "is_checkout_attempt INTEGER NOT NULL,"
-                        "is_successful_checkout INTEGER NOT NULL)"),
+                        "is_successful_checkout INTEGER NOT NULL,"
+                        "source INTEGER NOT NULL DEFAULT 0)"),
     };
     for (const QString &statement : kCreateStatements) {
         if (!query.exec(statement)) {
@@ -346,8 +353,8 @@ int Database::saveCompletedGame(const GameResult &result)
 
         QSqlQuery throwQuery(mDb);
         throwQuery.prepare(QStringLiteral(
-            "INSERT INTO throws (game_id, player_id, throw_order, set_number, leg_number, sector, ring, is_checkout_attempt, is_successful_checkout) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+            "INSERT INTO throws (game_id, player_id, throw_order, set_number, leg_number, sector, ring, "
+            "is_checkout_attempt, is_successful_checkout, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
         throwQuery.addBindValue(gameId);
         throwQuery.addBindValue(recordedThrow.playerId);
         throwQuery.addBindValue(static_cast<int>(i));
@@ -357,6 +364,7 @@ int Database::saveCompletedGame(const GameResult &result)
         throwQuery.addBindValue(static_cast<int>(recordedThrow.ring));
         throwQuery.addBindValue(recordedThrow.isCheckoutAttempt ? 1 : 0);
         throwQuery.addBindValue(recordedThrow.isSuccessfulCheckout ? 1 : 0);
+        throwQuery.addBindValue(static_cast<int>(recordedThrow.source));
 
         if (!throwQuery.exec()) {
             mDb.rollback();
@@ -432,7 +440,7 @@ std::optional<GameResult> Database::getGameDetails(int gameId) const
 
     QSqlQuery throwsQuery(mDb);
     throwsQuery.prepare(QStringLiteral(
-        "SELECT player_id, set_number, leg_number, sector, ring, is_checkout_attempt, is_successful_checkout "
+        "SELECT player_id, set_number, leg_number, sector, ring, is_checkout_attempt, is_successful_checkout, source "
         "FROM throws WHERE game_id = ? ORDER BY throw_order"));
     throwsQuery.addBindValue(gameId);
     throwsQuery.exec();
@@ -445,10 +453,37 @@ std::optional<GameResult> Database::getGameDetails(int gameId) const
         recordedThrow.ring = static_cast<core::Ring>(throwsQuery.value(4).toInt());
         recordedThrow.isCheckoutAttempt = throwsQuery.value(5).toInt() != 0;
         recordedThrow.isSuccessfulCheckout = throwsQuery.value(6).toInt() != 0;
+        const int source = throwsQuery.value(7).toInt();
+        recordedThrow.source = source >= 0 && source <= static_cast<int>(DartSource::Manual)
+            ? static_cast<DartSource>(source)
+            : DartSource::Unknown;
         result.throws.push_back(recordedThrow);
     }
 
     return result;
+}
+
+Database::BoardAccuracy Database::getBoardAccuracy() const
+{
+    BoardAccuracy accuracy;
+    QSqlQuery query(mDb);
+    if (!query.exec(QStringLiteral("SELECT source, COUNT(*) FROM throws GROUP BY source"))) {
+        return accuracy;
+    }
+    while (query.next()) {
+        const int count = query.value(1).toInt();
+        switch (static_cast<DartSource>(query.value(0).toInt())) {
+        case DartSource::Board:
+            accuracy.detected += count;
+            break;
+        case DartSource::Corrected:
+            accuracy.corrected += count;
+            break;
+        default:
+            break;
+        }
+    }
+    return accuracy;
 }
 
 std::vector<GameResult> Database::getPlayerGames(int playerId) const

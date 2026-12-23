@@ -68,6 +68,8 @@ DeviceController::DeviceController(SettingsController *settings, QObject *parent
                 &DeviceController::applyLocalDetectionSettings);
         connect(mSettings, &SettingsController::localReplayFolderChanged, this,
                 &DeviceController::applyLocalDetectionSettings);
+        connect(mSettings, &SettingsController::localDetectionEnabledChanged, this,
+                &DeviceController::applyLocalDetectionSettings);
     }
 }
 
@@ -217,8 +219,22 @@ void DeviceController::applyLocalDetectionSettings()
 #ifdef DARTOMAT_WITH_LOCAL_DETECTION
     mLocalDetection->setDataFolder(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
     if (mSettings) {
+        const bool enabled = mSettings->getLocalDetectionEnabled();
+        mLocalDetection->setEnabled(enabled);
         mLocalDetection->setCameras(mSettings->getLocalCameraIds());
         mLocalDetection->setReplayFolder(mSettings->getLocalReplayFolder());
+        if (!enabled) {
+            if (device::LocalDetection::isLocalDetection(mDeviceManager.getCurrentDevice())) {
+                disconnectFromDevice();
+            }
+            // Drop it from the last search results too.
+            for (qsizetype i = mDevices.size() - 1; i >= 0; --i) {
+                if (device::LocalDetection::isLocalDetection(mDevices.at(i))) {
+                    mDevices.removeAt(i);
+                    emit devicesChanged();
+                }
+            }
+        }
     }
 #endif
 }

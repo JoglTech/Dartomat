@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File Dartomat_detection\setup\build_opencv.ps1 [-Version 4.14.0]
 #
 # Result: build-deps\opencv (in the repository) with static libraries, used
-# by Dartomat_app\tools\package_windows.ps1 -WithDetection. Needs Visual
+# by Dartomat_app\tools\package_windows.ps1 (which runs this if needed). Needs Visual
 # Studio with "Desktop development with C++". Takes a few minutes.
 #
 # Only what the detection uses: core, imgproc, imgcodecs (JPEG, PNG),

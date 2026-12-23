@@ -462,6 +462,60 @@ void testAveragesThroughController()
     expect(controller.getPlayers()[0].toMap().value("legAverage").toDouble() < 0, "other games don't");
 }
 
+void testCorrectDart()
+{
+    Fixture f;
+    GameController controller(&f.db);
+    controller.startMatch({ f.alice, f.bob }, typeOf(GameController::GameType::X01), { { "startingScore", 101 } });
+    controller.recordHit(20, kTreble); // 41
+    controller.recordHit(1, kSingle);  // 40
+    controller.recordHit(5, kSingle);  // 35
+    expect(controller.correctDart(1, 20, kSingle), "the middle dart can be corrected");
+    QVariantList darts = controller.getCurrentTurnDarts();
+    expect(darts.size() == 3 && darts[0].toMap().value("sector").toInt() == 20
+               && darts[1].toMap().value("sector").toInt() == 20 && darts[1].toMap().value("ring").toInt() == kSingle
+               && darts[2].toMap().value("sector").toInt() == 5,
+           "only that dart changes");
+    expect(controller.getPlayers()[0].toMap().value("score").toInt() == 16, "and the score follows: 101-60-20-5");
+
+    // A correction that busts: the darts after it are dropped.
+    expect(controller.correctDart(0, 20, kTreble) && controller.correctDart(1, 20, kTreble), "a bust by correction");
+    expect(controller.isTurnBust() && controller.getCurrentTurnDarts().size() == 2
+               && controller.getPlayers()[0].toMap().value("score").toInt() == 101,
+           "busts the turn; the third dart is gone");
+
+    expect(!controller.correctDart(2, 20, kSingle), "no third dart to correct");
+    expect(!controller.correctDart(0, 25, kTreble), "an impossible field is refused");
+
+    controller.nextTurn();
+    expect(!controller.correctDart(0, 1, kSingle), "nothing to correct at the start of a turn");
+}
+
+void testBoardAccuracyFromController()
+{
+    Fixture f;
+    GameController controller(&f.db);
+    controller.setBoardConnected(true);
+    controller.startMatch({ f.alice }, typeOf(GameController::GameType::Highscore), { { "rounds", 1 } });
+    controller.recordBoardHit(20, kTreble);
+    controller.recordBoardHit(19, kSingle);
+    controller.correctDart(1, 19, kTreble); // the board got it wrong
+    controller.recordHit(0, kMiss);        // a bounce-out: not the board's fault
+    expect(controller.getState() == GameController::GameState::MatchFinished, "the one round is over");
+    expect(controller.confirmMatchResult(), "saved");
+    storage::Database::BoardAccuracy accuracy = f.db.getBoardAccuracy();
+    expect(accuracy.detected == 1 && accuracy.corrected == 1, "one detected right, one corrected");
+
+    controller.startMatch({ f.alice }, typeOf(GameController::GameType::Highscore), { { "rounds", 1 } });
+    controller.recordHit(20, kSingle); // the board missed it
+    controller.setBoardConnected(false);
+    controller.recordHit(20, kSingle); // no board: doesn't count
+    controller.recordBoardHit(20, kSingle); // e.g. the simulator
+    controller.confirmMatchResult();
+    accuracy = f.db.getBoardAccuracy();
+    expect(accuracy.detected == 1 && accuracy.corrected == 2, "entered by hand while connected counts as missed");
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -482,6 +536,8 @@ int main(int argc, char *argv[])
     testShanghaiWinThroughController();
     testBullOffThroughController();
     testAveragesThroughController();
+    testCorrectDart();
+    testBoardAccuracyFromController();
 
     if (gFailures > 0) {
         std::cerr << gFailures << " test(s) failed.\n";

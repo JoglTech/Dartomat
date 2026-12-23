@@ -20,6 +20,10 @@ Item {
     // Shown instead of the total when set (e.g. the target), with its label.
     property string summaryValue: ""
     property string summaryLabel: qsTr("Turn")
+    // The darts can be tapped to correct them.
+    property bool editable: false
+
+    signal dartClicked(int index)
 
     readonly property int turnTotal: {
         let total = 0
@@ -51,6 +55,26 @@ Item {
                 color: dart ? Theme.colors.surfaceAlt : Theme.colors.surface
                 border.width: next ? 2 : 1
                 border.color: next ? Theme.colors.primary : Theme.colors.border
+
+                // Tap a dart to correct it.
+                TapHandler {
+                    enabled: root.editable && tile.dart !== null
+                    onTapped: root.dartClicked(tile.index)
+                }
+                HoverHandler {
+                    enabled: root.editable && tile.dart !== null
+                    cursorShape: Qt.PointingHandCursor
+                }
+                Label {
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    anchors.margins: 6
+                    visible: root.editable && tile.dart !== null
+                    text: "\u270E"
+                    color: Theme.colors.textMuted
+                    font.pixelSize: root.compact ? 11 : Theme.fonts.sizeSmall
+                    Accessible.ignored: true
+                }
 
                 ColumnLayout {
                     anchors.centerIn: parent
