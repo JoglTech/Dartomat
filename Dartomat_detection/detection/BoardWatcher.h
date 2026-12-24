@@ -133,6 +133,11 @@ private:
     std::chrono::microseconds mNextEvaluation;
     std::chrono::microseconds mNextRoutineCheck; // even if nothing moves: the light changes slowly
     std::optional<std::chrono::microseconds> mUnclearSince;
+    // Such a change, if it is no larger than a dart, and why it wasn't
+    // recognized: given up on as soon as something moves again, before the
+    // next dart joins it.
+    std::optional<std::vector<cv::Mat>> mUnclearPictures;
+    std::string mUnclearProblem;
     std::optional<std::chrono::microseconds> mDarkSince;
     bool mDarknessReported;
     std::optional<std::chrono::microseconds> mLastRest;

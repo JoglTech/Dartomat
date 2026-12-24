@@ -28,6 +28,11 @@ constexpr auto kRestTime = milliseconds(250);
 constexpr std::size_t kAveragedFrames = 5;
 
 constexpr int kUnchangedPixels = 150; // new holes, a wire that was touched
+// A dart close to the edge of the board shows only its tip on the board from
+// some cameras (measured: 45-80 pixels), its body in front of the surround.
+// A change that touches the board like that isn't something in the room.
+constexpr int kTouchedPixels = 30;
+constexpr int kDartLikePixels = 400; // on and around the board
 constexpr auto kUnclearRetry = milliseconds(500);
 // Longer than anyone holds still in front of the board.
 constexpr auto kUnclearTimeout = milliseconds(3000);
@@ -177,6 +182,7 @@ void BoardWatcher::setModel(std::size_t index, const std::optional<CameraModel> 
     mMoved = true;
     mNextEvaluation = microseconds(0);
     mUnclearSince.reset();
+    mUnclearPictures.reset(); // without this camera's view of it
 }
 
 void BoardWatcher::reset()
@@ -190,6 +196,7 @@ void BoardWatcher::reset()
     mNextEvaluation = microseconds(0);
     mNextRoutineCheck = microseconds(0);
     mUnclearSince.reset();
+    mUnclearPictures.reset();
     mDarkSince.reset();
     mDarknessReported = false;
     mLastRest.reset();
@@ -217,6 +224,13 @@ void BoardWatcher::addFrame(std::size_t index, const Frame &frame)
             camera.movedPixels = moved;
             camera.lastMovement = frame.timestamp;
             camera.restingFrames.clear();
+            // A dart that wasn't recognized: reported now, or the next one
+            // would be compared together with it.
+            if (mUnclearPictures) {
+                const std::vector<cv::Mat> pictures = std::move(*mUnclearPictures);
+                mUnclearPictures.reset();
+                giveUp(pictures, mUnclearProblem);
+            }
             mMoved = true;
             mNextEvaluation = microseconds(0);
             mUnclearSince.reset();
@@ -348,9 +362,14 @@ void BoardWatcher::evaluate(microseconds now)
         return;
     }
     const std::vector<DartView> views = compare(mCurrent.before, pictures);
-    if (std::all_of(views.begin(), views.end(),
-                    [this](const DartView &view) { return isUnchanged(countChangedOnBoard(view)); })) {
-        accept(mCurrent, pictures); // something in the room behind the board
+    if (std::all_of(views.begin(), views.end(), [this](const DartView &view) {
+            const int onBoard = countChangedOnBoard(view);
+            const bool touchesBoard = onBoard >= kTouchedPixels && view.change.pixels >= kDartLikePixels;
+            return isUnchanged(onBoard) && !touchesBoard;
+        })) {
+        // Something in the room behind the board. The board itself didn't
+        // change, so it stays as known empty.
+        mCurrent.before = pictures;
         settle(now);
         return;
     }
@@ -359,6 +378,17 @@ void BoardWatcher::evaluate(microseconds now)
     // not forever: it may as well be a lamp that was switched on.
     if (!mUnclearSince) {
         mUnclearSince = now;
+    }
+    // Or a dart that isn't recognized: then the next movement is the next
+    // dart (nobody throws while pulling darts).
+    const bool dartSized = std::all_of(views.begin(), views.end(), [this](const DartView &view) {
+        return countChangedOnBoard(view) <= kMaxDartPixels && view.change.pixels <= 2 * kMaxDartPixels;
+    });
+    if (dartSized && !mPulling) {
+        mUnclearPictures = pictures;
+        mUnclearProblem = problem;
+    } else {
+        mUnclearPictures.reset();
     }
     mNextEvaluation = now + kUnclearRetry;
     if (now - *mUnclearSince >= kUnclearTimeout) {
@@ -496,6 +526,7 @@ void BoardWatcher::settle(microseconds now)
 {
     mMoved = false;
     mUnclearSince.reset();
+    mUnclearPictures.reset();
     mNextRoutineCheck = now + kRoutineInterval;
 }
 

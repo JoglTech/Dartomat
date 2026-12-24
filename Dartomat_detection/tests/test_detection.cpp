@@ -403,6 +403,39 @@ void testUnrecognizedDart()
                  "also if it was the only one");
 }
 
+// Like a dart close to the edge seen from a camera: a small part on the
+// board, the rest in front of the surround. The cameras see it in different
+// places, so it can't be recognized.
+JpegSet addEdgeSpots(const std::string &name)
+{
+    return change(load(name), [](cv::Mat &picture, std::size_t camera) {
+        // Measured: 65-92 pixels on the board, about 800 in all.
+        const common::BoardPosition position = common::boardPositionAt(218, 30.0 + 120.0 * static_cast<double>(camera));
+        cv::circle(picture, getModels()[camera]->project(position), 15, cv::Scalar(200, 60, 200), cv::FILLED);
+    });
+}
+
+// From the live test on 2026-12-24: darts in D10 and D2 vanished without a
+// word, and the next darts and takeouts went wrong.
+void testUnrecognizedDartIsReported()
+{
+    // Close to the edge it isn't taken for something in the room.
+    Scene edge;
+    edge.show("empty");
+    expectEvents(edge.show(addEdgeSpots("empty"), 6000), "unclear; ", "a dart at the edge is reported");
+    expectEvents(edge.show("d17"), "HIT 17 DOUBLE; ", "the next one is detected");
+    expectEvents(edge.show("empty"), "TAKEOUT; ", "and the board as known empty still is");
+
+    // The next dart arrives before the unrecognized one is given up on.
+    Scene quick;
+    quick.show("empty");
+    expectEvents(quick.show(addSpots("empty"), 1000), "", "not recognized yet");
+    expectEvents(quick.show(addSpots("d17"), 1000), "unclear; HIT 17 DOUBLE; ",
+                 "it is reported when the next one arrives, and that one is detected on its own");
+    expect(!quick.getEvents().empty() && quick.getEvents().back().dartCount == 2, "both count");
+    expectEvents(quick.show("empty"), "TAKEOUT; ", "and the takeout");
+}
+
 void testDisturbedView()
 {
     const JpegSet hand = load("hand");
@@ -605,6 +638,7 @@ int main(int argc, char *argv[])
     }
     if (part.empty() || part == "unclear") {
         testUnrecognizedDart();
+        testUnrecognizedDartIsReported();
         testDisturbedView();
         testNoiseIsNoRemoval();
         testDartAtTheWire();
