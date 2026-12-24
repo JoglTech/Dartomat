@@ -9,7 +9,8 @@ import Dartomat
 Item {
     id: root
 
-    // [{ sector, ring, points }] -- at most 3
+    // [{ sector, ring, points, uncertain }] -- at most 3; uncertain: the
+    // board wasn't sure (may be the neighbouring field)
     property var darts: []
     property bool compact: false
     // The turn is over (3 darts or bust) and waits for "Next".
@@ -49,14 +50,15 @@ Item {
                 readonly property var dart: index < root.darts.length ? root.darts[index] : null
                 // The tile the next dart goes into.
                 readonly property bool next: !root.turnComplete && index === root.darts.length
+                readonly property bool uncertain: dart !== null && dart.uncertain === true
 
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredWidth: 1
                 radius: Theme.radius
                 color: dart ? Theme.colors.surfaceAlt : Theme.colors.surface
-                border.width: next ? 2 : 1
-                border.color: next ? Theme.colors.primary : Theme.colors.border
+                border.width: next || uncertain ? 2 : 1
+                border.color: uncertain ? Theme.colors.warning : next ? Theme.colors.primary : Theme.colors.border
 
                 // Tap a dart to correct it.
                 TapHandler {
@@ -96,6 +98,18 @@ Item {
                         font.pixelSize: Theme.fonts.sizeMedium
                         font.features: { "tnum": 1 }
                     }
+                }
+                // The board wasn't sure: stays until the dart is corrected
+                // or the turn ends.
+                Label {
+                    anchors.bottom: parent.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottomMargin: root.compact ? 2 : 6
+                    visible: tile.uncertain
+                    text: root.compact ? qsTr("unsure?") : qsTr("unsure – check?")
+                    color: Theme.colors.warning
+                    font.pixelSize: root.compact ? 10 : Theme.fonts.sizeSmall
+                    font.bold: true
                 }
             }
         }

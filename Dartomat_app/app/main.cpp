@@ -16,6 +16,14 @@
 
 using namespace dartomat;
 
+namespace {
+
+// The detection's error code for "the dart just reported may be in the
+// neighbouring field" (DetectorError::DartUncertain).
+constexpr int kDartUncertainError = 7;
+
+} // namespace
+
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
@@ -76,6 +84,13 @@ int main(int argc, char *argv[])
     updateBoardConnected();
     QObject::connect(&deviceController, &app::DeviceController::takeoutReceived,
                      &gameController, &app::GameController::handleBoardTakeout);
+    // ERROR 7: the dart just reported may be in the neighbouring field.
+    QObject::connect(&deviceController, &app::DeviceController::deviceErrorReceived, &gameController,
+                     [&gameController](int code, const QString &) {
+                         if (code == kDartUncertainError) {
+                             gameController.markLastBoardDartUncertain();
+                         }
+                     });
 
     QObject::connect(&gameController, &app::GameController::gameStarted,
                      &settingsController, &app::SettingsController::setLastPlayerIds);

@@ -459,6 +459,9 @@ Page {
         property int previousState: DeviceController.connectionState
 
         function onDeviceErrorReceived(code, message) {
+            // "Not sure about the last dart": marked on the dart's tile instead.
+            if (code === 7 && !GameController.bullOffActive)
+                return
             toast.show(qsTr("Board: %1").arg(message), Theme.colors.danger)
         }
         function onConnectionStateChanged() {

@@ -290,6 +290,9 @@ public slots:
     // A takeout with nothing thrown yet (e.g. the previous player's darts
     // pulled late) must not end the new player's turn with three misses.
     void handleBoardTakeout();
+    // The board says it isn't sure about the dart it just reported: marked
+    // on that dart until it is corrected or the turn ends.
+    void markLastBoardDartUncertain();
 
 signals:
     // Any of the properties above may have changed.

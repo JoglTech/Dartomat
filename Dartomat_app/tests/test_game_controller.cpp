@@ -516,6 +516,33 @@ void testBoardAccuracyFromController()
     expect(accuracy.detected == 1 && accuracy.corrected == 2, "entered by hand while connected counts as missed");
 }
 
+void testUncertainDart()
+{
+    Fixture f;
+    GameController controller(&f.db);
+    controller.setBoardConnected(true);
+    controller.startMatch({ f.alice, f.bob }, typeOf(GameController::GameType::X01), { { "startingScore", 501 } });
+    const auto uncertain = [&controller](int index) {
+        const QVariantList darts = controller.getCurrentTurnDarts();
+        return index < darts.size() && darts[index].toMap().value("uncertain").toBool();
+    };
+    controller.recordBoardHit(20, kTreble);
+    controller.markLastBoardDartUncertain();
+    expect(uncertain(0), "the board's doubt is marked on its dart");
+    controller.recordBoardHit(1, kSingle);
+    expect(uncertain(0) && !uncertain(1), "only on that one");
+    controller.recordBoardHit(5, kSingle);
+    controller.markLastBoardDartUncertain();
+    expect(controller.correctDart(1, 20, kSingle) && uncertain(0) && !uncertain(1) && uncertain(2),
+           "correcting another dart keeps the marks");
+    expect(controller.correctDart(0, 20, kTreble) == true && uncertain(2), "nothing to change: kept");
+    expect(controller.correctDart(2, 1, kSingle) && !uncertain(2), "correcting the dart clears it");
+    controller.nextTurn();
+    controller.recordHit(20, kSingle);
+    controller.markLastBoardDartUncertain();
+    expect(!uncertain(0), "a dart entered by hand isn't the board's");
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -538,6 +565,7 @@ int main(int argc, char *argv[])
     testAveragesThroughController();
     testCorrectDart();
     testBoardAccuracyFromController();
+    testUncertainDart();
 
     if (gFailures > 0) {
         std::cerr << gFailures << " test(s) failed.\n";

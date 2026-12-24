@@ -217,11 +217,17 @@ QVariantList GameController::getCurrentTurnDarts() const
     if (mGame->getPlayers().empty()) {
         return darts;
     }
-    for (const core::Dart &dart : mGame->getCurrentTurnDarts()) {
+    const std::vector<core::Dart> &turn = mGame->getCurrentTurnDarts();
+    for (std::size_t i = 0; i < turn.size(); ++i) {
+        const core::Dart &dart = turn[i];
+        // The turn's darts are the last ones recorded.
+        const std::size_t fromEnd = turn.size() - i;
+        const bool uncertain = mMatchThrows.size() >= fromEnd && mMatchThrows[mMatchThrows.size() - fromEnd].uncertain;
         darts.append(QVariantMap {
             { QStringLiteral("sector"), dart.getSector() },
             { QStringLiteral("ring"), static_cast<int>(dart.getRing()) },
             { QStringLiteral("points"), dart.getPoints() },
+            { QStringLiteral("uncertain"), uncertain },
         });
     }
     return darts;
@@ -581,9 +587,9 @@ bool GameController::correctDart(int index, int sector, int ring)
     if (mMatchThrows.size() < takeBack) {
         return false;
     }
-    std::vector<std::pair<core::Dart, storage::DartSource>> after;
+    std::vector<std::pair<core::Dart, storage::RecordedThrow>> after;
     for (std::size_t i = static_cast<std::size_t>(index) + 1; i < turn.size(); ++i) {
-        after.emplace_back(turn[i], mMatchThrows[mMatchThrows.size() - (turn.size() - i)].source);
+        after.emplace_back(turn[i], mMatchThrows[mMatchThrows.size() - (turn.size() - i)]);
     }
     for (std::size_t i = 0; i < takeBack; ++i) {
         if (!mGame->canUndo()) {
@@ -594,12 +600,13 @@ bool GameController::correctDart(int index, int sector, int ring)
     }
 
     recordDart(corrected, mBoardConnected ? storage::DartSource::Corrected : storage::DartSource::Manual);
-    for (const auto &[dart, source] : after) {
+    for (const auto &[dart, recorded] : after) {
         // The corrected dart may have ended the turn (bust) or the leg.
         if (mGame->getState() != core::GameState::InProgress || mGame->isTurnComplete()) {
             break;
         }
-        recordDart(dart, source);
+        recordDart(dart, recorded.source);
+        mMatchThrows.back().uncertain = recorded.uncertain;
     }
     emit dartCorrected(index);
     emit gameChanged();
@@ -692,6 +699,17 @@ void GameController::nextTurn()
     }
 
     mGame->endTurn();
+    emit gameChanged();
+}
+
+void GameController::markLastBoardDartUncertain()
+{
+    // The message follows the dart right away; a dart of this turn only.
+    if (mBullOffActive || mMatchThrows.empty() || mGame->getDartsThrownInCurrentTurn() == 0
+        || mMatchThrows.back().source != storage::DartSource::Board) {
+        return;
+    }
+    mMatchThrows.back().uncertain = true;
     emit gameChanged();
 }
 

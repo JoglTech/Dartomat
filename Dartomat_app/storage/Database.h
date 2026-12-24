@@ -45,6 +45,9 @@ struct RecordedThrow
     bool isCheckoutAttempt = false;
     bool isSuccessfulCheckout = false;
     DartSource source = DartSource::Unknown;
+    // The board wasn't sure about it (may be the neighbouring field). Shown
+    // while the turn lasts; not stored.
+    bool uncertain = false;
 };
 
 // A completed game, in full: used both as the input to saveCompletedGame()
