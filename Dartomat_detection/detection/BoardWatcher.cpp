@@ -236,10 +236,13 @@ void BoardWatcher::addFrame(std::size_t index, const Frame &frame)
         evaluate(frame.timestamp);
     }
     // Pulling goes on however slowly, until the board is empty or the next
-    // dart arrives. Unless the empty board isn't known (all cameras were
-    // calibrated anew while darts were in it): then a pause has to do.
-    if (mPulling && mCurrent.occupied && countKnown(mCurrent.empty) < 2 && !mMoved
-        && frame.timestamp - getLastMovement() >= kPullingTime) {
+    // dart arrives. But once all darts that were counted are out and nothing
+    // moves for a while, the board is taken as empty even if it doesn't look
+    // quite like before: a wire or the number ring moved while pulling, the
+    // light changed during the leg, or the empty board isn't known (all
+    // cameras calibrated anew). What it looks like now is the new empty board.
+    if (mPulling && mCurrent.occupied && !mMoved && frame.timestamp - getLastMovement() >= kPullingTime
+        && (mCurrent.dartCount == 0 || countKnown(mCurrent.empty) < 2)) {
         takeOut(mCurrent, mCurrent.before);
     }
 }
@@ -453,8 +456,10 @@ void BoardWatcher::giveUp(const std::vector<cv::Mat> &pictures, const std::strin
     // While darts are being pulled, whatever else changes on the board is
     // part of that (a hand, darts pulled together, a bent flight) -- nobody
     // throws in the meantime.
-    const bool pulling = mPulling;
-    if ((mostPixels < 3 * kMaxDartPixels && findRemovedShare(views) > kRemovalShare)
+    // But not something that appeared: that is a dart, if not recognized.
+    const double removedShare = findRemovedShare(views);
+    const bool pulling = mPulling && removedShare > 0.5;
+    if ((mostPixels < 3 * kMaxDartPixels && removedShare > kRemovalShare)
         || (pulling && mostPixels < 6 * kMaxDartPixels)) {
         mTrusted.reset();
         mCurrent.dartCount = std::max(0, mCurrent.dartCount - 2);

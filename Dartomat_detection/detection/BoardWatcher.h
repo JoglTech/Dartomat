@@ -125,8 +125,9 @@ private:
     // again, like somebody standing in front of the board, this continues.
     std::optional<Reference> mTrusted;
     // Darts are being pulled, but the board isn't empty yet. Whatever else
-    // changes meanwhile is part of that: nobody throws. Only the empty board
-    // ends the turn (a takeout); this ends with it or the next dart.
+    // changes meanwhile and looks like darts gone is part of that. Only the
+    // empty board ends the turn (a takeout); this ends with it or the next
+    // dart.
     bool mPulling;
     bool mMoved; // something may have changed since the last evaluation
     std::chrono::microseconds mNextEvaluation;

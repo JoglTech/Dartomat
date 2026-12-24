@@ -280,6 +280,31 @@ void testOnlyTheEmptyBoardEndsTheTurn()
     expectEvents(oneByOne.show("empty") + oneByOne.show("empty", 6000), "TAKEOUT; ", "one by one: a single takeout");
 }
 
+// Something small stays different after all darts are out: a wire or the
+// number ring was moved while pulling.
+JpegSet withMark(const std::string &name)
+{
+    return change(load(name), [](cv::Mat &picture, std::size_t camera) {
+        const common::BoardPosition position = common::boardPositionAt(185, 100.0 + 120.0 * static_cast<double>(camera));
+        cv::circle(picture, getModels()[camera]->project(position), 9, cv::Scalar(40, 40, 40), cv::FILLED);
+    });
+}
+
+void testAlmostEmpty()
+{
+    Scene scene;
+    scene.show("empty");
+    scene.show("d17");
+    scene.show("d17-bull");
+    expectEvents(scene.show("d17", 2000), "removed HIT 25 OUTER_BULL; ", "one is pulled");
+    expectEvents(scene.show("d17", 6000), "", "the other one stays in: no takeout");
+    const JpegSet marked = withMark("empty");
+    expectEvents(scene.show(marked, 2000), "removed HIT 17 DOUBLE; ", "the last one is pulled, but the board looks changed");
+    expectEvents(scene.show(marked, 4000), "TAKEOUT; ", "all counted darts are out: a takeout after a pause");
+    expectEvents(scene.show("d17") + scene.show(withMark("d17-bull")), "HIT 17 DOUBLE; HIT 25 OUTER_BULL; ",
+                 "and the board as it looks now counts as empty");
+}
+
 // Changes that only look like darts being pulled.
 void testNoFalseTakeout()
 {
@@ -571,6 +596,7 @@ int main(int argc, char *argv[])
         testOnlyTheEmptyBoardEndsTheTurn();
         testSeveralRemoved();
         testNoFalseTakeout();
+        testAlmostEmpty();
     }
     if (part.empty() || part == "light") {
         testLight();
