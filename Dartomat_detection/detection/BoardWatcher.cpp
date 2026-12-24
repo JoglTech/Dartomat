@@ -235,13 +235,12 @@ void BoardWatcher::addFrame(std::size_t index, const Frame &frame)
     if ((mMoved || frame.timestamp >= mNextRoutineCheck) && frame.timestamp >= mNextEvaluation && isAtRest()) {
         evaluate(frame.timestamp);
     }
-    if (mPulling && !mMoved && frame.timestamp - getLastMovement() >= kPullingTime) {
-        mPulling = false; // some stay in the board; the turn ends once it is empty
-        // Unless the empty board isn't known (all cameras were calibrated
-        // anew while darts were in it): then nothing better says it is.
-        if (mCurrent.occupied && countKnown(mCurrent.empty) < 2) {
-            takeOut(mCurrent, mCurrent.before);
-        }
+    // Pulling goes on however slowly, until the board is empty or the next
+    // dart arrives. Unless the empty board isn't known (all cameras were
+    // calibrated anew while darts were in it): then a pause has to do.
+    if (mPulling && mCurrent.occupied && countKnown(mCurrent.empty) < 2 && !mMoved
+        && frame.timestamp - getLastMovement() >= kPullingTime) {
+        takeOut(mCurrent, mCurrent.before);
     }
 }
 
@@ -433,15 +432,6 @@ BoardWatcher::Finding BoardWatcher::recognize(Reference &reference, const std::v
         return Finding::Understood;
     }
 
-    // Nothing was pulled if there is more in the board than before: a dart
-    // arrived and touched another one, and that change looks like a removal.
-    const int changedBefore = countChangedSinceEmpty(reference, reference.before);
-    const int changedNow = countChangedSinceEmpty(reference, pictures);
-    if (reference.occupied && changedBefore >= 0 && changedNow > changedBefore) {
-        problem = "a dart arrived next to another one and moved it";
-        return Finding::Unknown; // given up on if it stays like that: the dart is entered by hand
-    }
-
     reference.dartCount = std::max(0, reference.dartCount - 1);
     if (reference.occupied && isNowEmpty(reference, pictures)) {
         takeOut(reference, pictures);
@@ -464,13 +454,8 @@ void BoardWatcher::giveUp(const std::vector<cv::Mat> &pictures, const std::strin
     // part of that (a hand, darts pulled together, a bent flight) -- nobody
     // throws in the meantime.
     const bool pulling = mPulling;
-    // More in the board than before is no removal (see recognize()).
-    const int changedBefore = countChangedSinceEmpty(mCurrent, mCurrent.before);
-    const bool added = mCurrent.occupied && changedBefore >= 0
-        && countChangedSinceEmpty(mCurrent, pictures) > changedBefore;
-    if (!added
-        && ((mostPixels < 3 * kMaxDartPixels && findRemovedShare(views) > kRemovalShare)
-            || (pulling && mostPixels < 6 * kMaxDartPixels))) {
+    if ((mostPixels < 3 * kMaxDartPixels && findRemovedShare(views) > kRemovalShare)
+        || (pulling && mostPixels < 6 * kMaxDartPixels)) {
         mTrusted.reset();
         mCurrent.dartCount = std::max(0, mCurrent.dartCount - 2);
         if (mCurrent.occupied && isNowEmpty(mCurrent, pictures)) {
@@ -534,21 +519,6 @@ std::vector<DartView> BoardWatcher::compare(const std::vector<cv::Mat> &before, 
 int BoardWatcher::countChangedOnBoard(const DartView &view) const
 {
     return cv::countNonZero(view.change.mask & mCameras[view.camera].surface);
-}
-
-int BoardWatcher::countChangedSinceEmpty(const Reference &reference, const std::vector<cv::Mat> &pictures) const
-{
-    const std::vector<DartView> views = compare(reference.empty, pictures);
-    // Mostly gone rather than added: the board wasn't empty then (darts
-    // left in it at the start), so this says nothing.
-    if (views.size() < 2 || findRemovedShare(views) > 0.5) {
-        return -1;
-    }
-    int changed = 0;
-    for (const DartView &view : views) {
-        changed += countChangedOnBoard(view);
-    }
-    return changed;
 }
 
 bool BoardWatcher::isNowEmpty(const Reference &reference, const std::vector<cv::Mat> &pictures) const

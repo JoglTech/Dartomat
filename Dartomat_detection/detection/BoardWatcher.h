@@ -111,9 +111,6 @@ private:
     // that have none.
     std::vector<DartView> compare(const std::vector<cv::Mat> &before, const std::vector<cv::Mat> &after) const;
     int countChangedOnBoard(const DartView &view) const;
-    // How much differs from the empty board, over all cameras; -1 if fewer
-    // than two cameras know it, or if that wasn't really empty.
-    int countChangedSinceEmpty(const Reference &reference, const std::vector<cv::Mat> &pictures) const;
     bool isEmpty(const Reference &reference, const std::vector<cv::Mat> &pictures) const;
     // After darts were removed: the only way a turn ends.
     bool isNowEmpty(const Reference &reference, const std::vector<cv::Mat> &pictures) const;
@@ -129,7 +126,7 @@ private:
     std::optional<Reference> mTrusted;
     // Darts are being pulled, but the board isn't empty yet. Whatever else
     // changes meanwhile is part of that: nobody throws. Only the empty board
-    // ends the turn (a takeout); this ends with it, the next dart, or a pause.
+    // ends the turn (a takeout); this ends with it or the next dart.
     bool mPulling;
     bool mMoved; // something may have changed since the last evaluation
     std::chrono::microseconds mNextEvaluation;
