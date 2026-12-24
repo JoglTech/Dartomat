@@ -123,7 +123,7 @@ Page {
         ColumnLayout {
             Layout.fillWidth: !root.wide
             Layout.fillHeight: root.wide
-            Layout.preferredWidth: root.wide ? Math.min(420, root.width * 0.4) : -1
+            Layout.preferredWidth: root.wide ? Math.min(520, root.width * 0.42) : -1
             spacing: Theme.spacing
 
             BullOffPanel {
@@ -171,7 +171,7 @@ Page {
                 visible: !root.isCricket && !GameController.bullOffActive
                 Layout.fillWidth: true
                 Layout.fillHeight: root.wide
-                Layout.preferredHeight: root.wide ? -1 : (root.isX01 ? 86 : 72)
+                Layout.preferredHeight: root.wide ? -1 : (root.isX01 ? 102 : 84)
                 orientation: root.wide ? ListView.Vertical : ListView.Horizontal
                 spacing: Theme.spacing
                 clip: true

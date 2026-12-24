@@ -57,7 +57,7 @@ Rectangle {
                 Layout.fillWidth: true
                 text: qsTr("%1 to throw").arg(root.playerName)
                 color: Theme.colors.textMuted
-                font.pixelSize: Theme.fonts.sizeSmall
+                font.pixelSize: root.compact ? Theme.fonts.sizeSmall : Theme.fonts.sizeLarge
                 elide: Text.ElideRight
                 horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignHCenter
             }
@@ -65,7 +65,7 @@ Rectangle {
                 Layout.fillWidth: true
                 text: root.scoreText !== "" ? root.scoreText : root.score
                 color: Theme.colors.text
-                font.pixelSize: root.compact ? 44 : Theme.fonts.sizeHuge
+                font.pixelSize: root.compact ? 44 : 84
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 20
                 font.bold: true
@@ -91,7 +91,7 @@ Rectangle {
                 text: qsTr("Average  Leg %1 · Match %2").arg(Theme.averageText(root.legAverage, root.legDarts))
                     .arg(Theme.averageText(root.matchAverage, root.matchDarts))
                 color: Theme.colors.textMuted
-                font.pixelSize: Theme.fonts.sizeSmall
+                font.pixelSize: root.compact ? Theme.fonts.sizeSmall : Theme.fonts.sizeMedium
                 font.features: { "tnum": 1 }
                 elide: Text.ElideRight
                 horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignHCenter

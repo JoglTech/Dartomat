@@ -113,6 +113,7 @@ target_link_libraries(DartomatDetectionBluetooth PUBLIC
 )
 
 add_subdirectory(detector)
+add_subdirectory(tools/benchmark)
 add_subdirectory(tools/ble_check)
 add_subdirectory(tools/evaluate)
 add_subdirectory(tools/record)

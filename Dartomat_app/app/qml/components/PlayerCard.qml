@@ -28,8 +28,8 @@ Rectangle {
     readonly property string matchAverageText: Theme.averageText(matchAverage, matchDarts)
     readonly property bool showAverages: legAverage >= 0
 
-    implicitWidth: compact ? (showAverages ? 136 : 120) : 260
-    implicitHeight: compact ? (showAverages ? 86 : 72) : (showAverages ? 86 : 72)
+    implicitWidth: compact ? (showAverages ? 156 : 136) : 300
+    implicitHeight: compact ? (showAverages ? 102 : 84) : (showAverages ? 118 : 92)
     radius: Theme.radius
     color: active ? Qt.alpha(Theme.colors.primary, Theme.colors.dark ? 0.18 : 0.08) : Theme.colors.surface
     border.width: active ? 2 : 1
@@ -57,7 +57,7 @@ Rectangle {
                 Layout.fillWidth: true
                 text: root.name
                 color: Theme.colors.text
-                font.pixelSize: Theme.fonts.sizeMedium
+                font.pixelSize: Theme.fonts.sizeLarge
                 font.bold: root.active
                 elide: Text.ElideRight
             }
@@ -65,7 +65,7 @@ Rectangle {
                 Layout.fillWidth: true
                 text: root.detail !== "" ? root.detail + " · " + root.standing : root.standing
                 color: Theme.colors.textMuted
-                font.pixelSize: Theme.fonts.sizeSmall
+                font.pixelSize: Theme.fonts.sizeMedium
                 elide: Text.ElideRight
             }
             Label {
@@ -73,7 +73,7 @@ Rectangle {
                 visible: root.showAverages
                 text: qsTr("Avg  Leg %1 · Match %2").arg(root.legAverageText).arg(root.matchAverageText)
                 color: Theme.colors.text
-                font.pixelSize: Theme.fonts.sizeSmall
+                font.pixelSize: Theme.fonts.sizeMedium
                 font.features: { "tnum": 1 }
                 elide: Text.ElideRight
             }
@@ -81,7 +81,7 @@ Rectangle {
         Label {
             text: root.shownScore
             color: Theme.colors.text
-            font.pixelSize: Theme.fonts.sizeXLarge
+            font.pixelSize: 44
             font.bold: true
             font.features: { "tnum": 1 }
         }
@@ -98,7 +98,7 @@ Rectangle {
             horizontalAlignment: Text.AlignHCenter
             text: root.name
             color: Theme.colors.text
-            font.pixelSize: Theme.fonts.sizeSmall
+            font.pixelSize: 15
             font.bold: root.active
             elide: Text.ElideRight
         }
@@ -107,7 +107,7 @@ Rectangle {
             horizontalAlignment: Text.AlignHCenter
             text: root.shownScore
             color: Theme.colors.text
-            font.pixelSize: Theme.fonts.sizeLarge
+            font.pixelSize: 28
             font.bold: true
             font.features: { "tnum": 1 }
         }
@@ -118,7 +118,7 @@ Rectangle {
                 : root.showSets ? qsTr("S%1 · L%2").arg(root.setsWon).arg(root.legsWon) : qsTr("L%1").arg(root.legsWon)
             elide: Text.ElideRight
             color: Theme.colors.textMuted
-            font.pixelSize: 11
+            font.pixelSize: 12
         }
         Label {
             Layout.fillWidth: true
@@ -127,7 +127,7 @@ Rectangle {
             text: qsTr("Ø %1 · %2").arg(root.legAverageText).arg(root.matchAverageText)
             elide: Text.ElideRight
             color: Theme.colors.text
-            font.pixelSize: 11
+            font.pixelSize: 13
             font.features: { "tnum": 1 }
         }
     }

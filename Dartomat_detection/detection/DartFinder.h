@@ -23,6 +23,8 @@ struct DartView
     std::size_t camera = 0;
     // The darts that were in the board already (before), if known.
     cv::Mat1b otherDarts;
+    // findBedMap() of the model, if at hand; otherwise it is worked out.
+    cv::Mat1b beds;
 };
 
 struct FoundDart
@@ -56,6 +58,12 @@ std::optional<FoundDart> findDart(const std::vector<DartView> &views, std::strin
 // empty board's black and white beds are known, so the picture that deviates
 // more from them where something changed is the one with the darts.
 double findRemovedShare(const std::vector<DartView> &views);
+
+// Which bed of the board each pixel shows, for findRemovedShare(), at half
+// the size of the picture: 1 a white single bed, 2 a black one, 0 anything
+// else (or too close to a wire). Takes a while; it only changes with the
+// model.
+cv::Mat1b findBedMap(const CameraModel &model);
 
 } // namespace dartomat::detection
 

@@ -73,6 +73,7 @@ private:
         cv::Mat1b surface; // the board itself; behind it, the light may change
         cv::Mat1b dartSpace;
         cv::Mat1b smallDartSpace;
+        cv::Mat1b beds; // findBedMap()
         std::deque<cv::Mat1b> smallPictures; // the last few, to notice movement
         std::deque<Frame> restingFrames; // the last few since the last movement
         std::chrono::microseconds lastMovement { 0 };
@@ -95,15 +96,6 @@ private:
         Understood
     };
 
-    // Darts are being pulled, but the board isn't empty (yet, or as far as
-    // known). Every removal counts as pulling: darts don't fall out often
-    // enough to risk ending turns wrongly (or not at all) because of them.
-    enum class Pending
-    {
-        Nothing,
-        Takeout // ends the turn once the board is empty, at rest, or the next dart arrives
-    };
-
     void reset();
     bool isAtRest() const;
     std::chrono::microseconds getLastMovement() const;
@@ -114,13 +106,17 @@ private:
     Finding recognize(Reference &reference, const std::vector<cv::Mat> &pictures, std::string &problem);
     void giveUp(const std::vector<cv::Mat> &pictures, const std::string &problem);
     void settle(std::chrono::microseconds now);
-    void resolvePending(bool dartThrown);
 
     // Compares with the cameras' pictures from before; leaves out cameras
     // that have none.
     std::vector<DartView> compare(const std::vector<cv::Mat> &before, const std::vector<cv::Mat> &after) const;
     int countChangedOnBoard(const DartView &view) const;
+    // How much differs from the empty board, over all cameras; -1 if fewer
+    // than two cameras know it, or if that wasn't really empty.
+    int countChangedSinceEmpty(const Reference &reference, const std::vector<cv::Mat> &pictures) const;
     bool isEmpty(const Reference &reference, const std::vector<cv::Mat> &pictures) const;
+    // After darts were removed: the only way a turn ends.
+    bool isNowEmpty(const Reference &reference, const std::vector<cv::Mat> &pictures) const;
     void accept(Reference &reference, const std::vector<cv::Mat> &pictures) const;
     void takeOut(Reference &reference, const std::vector<cv::Mat> &pictures);
     void emitEvent(BoardEvent event);
@@ -131,7 +127,10 @@ private:
     // From before something that wasn't understood. If that goes away
     // again, like somebody standing in front of the board, this continues.
     std::optional<Reference> mTrusted;
-    Pending mPending;
+    // Darts are being pulled, but the board isn't empty yet. Whatever else
+    // changes meanwhile is part of that: nobody throws. Only the empty board
+    // ends the turn (a takeout); this ends with it, the next dart, or a pause.
+    bool mPulling;
     bool mMoved; // something may have changed since the last evaluation
     std::chrono::microseconds mNextEvaluation;
     std::chrono::microseconds mNextRoutineCheck; // even if nothing moves: the light changes slowly

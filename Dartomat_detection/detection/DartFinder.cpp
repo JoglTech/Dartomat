@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <numbers>
 
 #include <opencv2/core.hpp>
+#include <opencv2/core/utility.hpp>
 #include <opencv2/imgproc.hpp>
 
 namespace dartomat::detection {
@@ -326,9 +328,31 @@ double findWireDistance(const common::BoardPosition &position)
 
 } // namespace
 
-double findRemovedShare(const std::vector<DartView> &views)
+cv::Mat1b findBedMap(const CameraModel &model)
 {
     constexpr double kWireMargin = 3; // mm
+    cv::Mat1b beds(model.pictureSize.height / 2, model.pictureSize.width / 2);
+    cv::parallel_for_(cv::Range(0, beds.rows), [&](const cv::Range &rows) {
+        for (int row = rows.start; row < rows.end; ++row) {
+            for (int column = 0; column < beds.cols; ++column) {
+                const common::BoardPosition position = model.toBoard(cv::Point2d(2 * column, 2 * row));
+                const common::BoardField field = common::fieldAt(position);
+                std::uint8_t bed = 0;
+                if (field.ring == common::Ring::Single && findWireDistance(position) >= kWireMargin) {
+                    const auto index = std::find(common::kSectorOrder.begin(), common::kSectorOrder.end(),
+                                                 field.sector)
+                        - common::kSectorOrder.begin();
+                    bed = index % 2 == 0 ? 2 : 1;
+                }
+                beds(row, column) = bed;
+            }
+        }
+    });
+    return beds;
+}
+
+double findRemovedShare(const std::vector<DartView> &views)
+{
     // Gray levels summed up over the pixels; a dart makes some thousands. Less
     // is noise, and then a dart that arrived is the likelier story.
     constexpr double kMinEvidence = 100;
@@ -339,21 +363,19 @@ double findRemovedShare(const std::vector<DartView> &views)
         cv::Mat1b after;
         cv::cvtColor(view.before, before, cv::COLOR_BGR2GRAY);
         cv::cvtColor(view.after, after, cv::COLOR_BGR2GRAY);
+        const cv::Mat1b beds = view.beds.empty() ? findBedMap(view.model) : view.beds;
 
         // 0: white bed, 1: black bed
         std::array<double, 2> sums {};
         std::array<double, 2> counts {};
         std::vector<std::pair<cv::Point, std::size_t>> changed;
-        for (int y = 0; y < before.rows; y += 2) {
-            for (int x = 0; x < before.cols; x += 2) {
-                const common::BoardPosition position = view.model.toBoard(cv::Point2d(x, y));
-                const common::BoardField field = common::fieldAt(position);
-                if (field.ring != common::Ring::Single || findWireDistance(position) < kWireMargin) {
+        for (int y = 0; y < before.rows && y / 2 < beds.rows; y += 2) {
+            for (int x = 0; x < before.cols && x / 2 < beds.cols; x += 2) {
+                const int kind = beds(y / 2, x / 2);
+                if (kind == 0) {
                     continue;
                 }
-                const auto index = std::find(common::kSectorOrder.begin(), common::kSectorOrder.end(), field.sector)
-                    - common::kSectorOrder.begin();
-                const std::size_t bed = index % 2 == 0 ? 1 : 0;
+                const std::size_t bed = kind == 2 ? 1 : 0;
                 if (view.change.mask(y, x) != 0) {
                     changed.emplace_back(cv::Point(x, y), bed);
                 } else {

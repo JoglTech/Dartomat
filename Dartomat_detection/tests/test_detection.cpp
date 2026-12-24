@@ -79,6 +79,23 @@ JpegSet addSpots(const std::string &name)
     });
 }
 
+// The pictures of one scene with a dart taken away: where it differs from
+// the scene without it, the pictures of the empty board show through.
+JpegSet withoutDart(const std::string &name, const std::string &dart, const std::string &without)
+{
+    const JpegSet withIt = load(dart);
+    const JpegSet withoutIt = load(without);
+    const JpegSet empty = load("empty");
+    return change(load(name), [&](cv::Mat &picture, std::size_t camera) {
+        cv::Mat difference;
+        cv::absdiff(decodeFrame({ withIt[camera], {} }), decodeFrame({ withoutIt[camera], {} }), difference);
+        cv::cvtColor(difference, difference, cv::COLOR_BGR2GRAY);
+        cv::Mat mask = difference > 30;
+        cv::dilate(mask, mask, cv::Mat(), cv::Point(-1, -1), 3);
+        decodeFrame({ empty[camera], {} }).copyTo(picture, mask);
+    });
+}
+
 // Shows a BoardWatcher one scene after the other, like a camera would.
 class Scene
 {
@@ -235,27 +252,25 @@ void testRemovedDart()
     expectEvents(started.show("d17-bull"), "removed HIT 25 INNER_BULL; ", "even if it was there from the start");
 }
 
-// Every removal counts as pulling the darts (there is no "fell out"): the
-// turn ends when the board is empty, after a pause, or when the next dart
-// arrives -- whichever comes first, and only once.
-void testRemovalEndsTheTurn()
+// Only the empty board ends a turn: not a pause with darts left in it, not
+// the next dart.
+void testOnlyTheEmptyBoardEndsTheTurn()
 {
     Scene scene;
     scene.show("empty");
     scene.show("d17");
     scene.show("d17-bull");
     expectEvents(scene.show("d17", 2000), "removed HIT 25 OUTER_BULL; ", "a dart is pulled");
-    expectEvents(scene.show("d17", 3000), "TAKEOUT; ", "the other one stays in: the turn ends after a pause");
-    expectEvents(scene.show("d17", 6000), "", "and only once");
-    expectEvents(scene.show("empty") + scene.show("empty", 6000), "removed HIT 17 DOUBLE; ",
-                 "pulling the last one later doesn't end the next turn too");
+    expectEvents(scene.show("d17", 6000), "", "the other one stays in: no takeout, however long");
+    expectEvents(scene.show("empty"), "TAKEOUT; ", "pulling the last one is it");
+    expectEvents(scene.show("empty", 6000), "", "and only once");
 
-    Scene quick;
-    quick.show("empty");
-    quick.show("d17");
-    quick.show("d17-bull");
-    quick.show("d17");
-    expectEvents(quick.show("d17-bull"), "TAKEOUT; HIT 25 OUTER_BULL; ", "the next dart ends the turn first");
+    Scene next;
+    next.show("empty");
+    next.show("d17");
+    next.show("d17-bull");
+    next.show("d17");
+    expectEvents(next.show("d17-bull"), "HIT 25 OUTER_BULL; ", "the next dart doesn't end the turn either");
 
     Scene oneByOne;
     oneByOne.show("empty");
@@ -263,6 +278,36 @@ void testRemovalEndsTheTurn()
     oneByOne.show("d17-bull");
     oneByOne.show("d17", 2000);
     expectEvents(oneByOne.show("empty") + oneByOne.show("empty", 6000), "TAKEOUT; ", "one by one: a single takeout");
+}
+
+// Changes that only look like darts being pulled.
+void testNoFalseTakeout()
+{
+    // The next dart arrives and moves another one (here: out of the board).
+    Scene touched;
+    touched.show("empty");
+    touched.show("d17");
+    touched.show("d17-bull");
+    const JpegSet bullseye = withoutDart("d17-bull-bullseye", "d17", "empty");
+    expectEvents(touched.show(bullseye, 2000) + touched.show(bullseye, 8000), "HIT 25 INNER_BULL; ",
+                 "a dart that moves another one is the new dart, and no takeout");
+
+    Scene third;
+    third.show("empty");
+    third.show("d6");
+    third.show("d6-s8");
+    const JpegSet d20 = withoutDart("d6-s8-d20", "d6", "empty");
+    expectEvents(third.show(d20, 2000) + third.show(d20, 8000), "HIT 20 DOUBLE; ", "also as the third dart");
+
+    // A single dart of three gone: one that fell out, or somebody pulling
+    // slowly. The turn goes on until the board is empty.
+    Scene fallen;
+    fallen.show("empty");
+    fallen.show("d6");
+    fallen.show("d6-s8");
+    fallen.show("d6-s8-d20");
+    expectEvents(fallen.show(d20, 8000), "removed HIT 6 DOUBLE; ", "one of three darts gone doesn't end the turn");
+    expectEvents(fallen.show("empty"), "TAKEOUT; ", "pulling the others does");
 }
 
 void testSeveralRemoved()
@@ -283,7 +328,7 @@ void testSeveralRemoved()
     Scene playing;
     playing.show("d6-s8");
     expectEvents(playing.show("d6-s8-d20"), "HIT 20 DOUBLE; ", "a dart next to forgotten ones");
-    expectEvents(playing.show("empty", 10000), "several removed; TAKEOUT; ", "all of them pulled");
+    expectEvents(playing.show("empty", 10000), "TAKEOUT; ", "all of them pulled");
     expectEvents(playing.show("d17") + playing.show("empty"), "HIT 17 DOUBLE; TAKEOUT; ", "and all is well again");
 }
 
@@ -523,8 +568,9 @@ int main(int argc, char *argv[])
         testRemovedDart();
     }
     if (part.empty() || part == "removals") {
-        testRemovalEndsTheTurn();
+        testOnlyTheEmptyBoardEndsTheTurn();
         testSeveralRemoved();
+        testNoFalseTakeout();
     }
     if (part.empty() || part == "light") {
         testLight();
