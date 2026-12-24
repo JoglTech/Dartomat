@@ -43,11 +43,16 @@ if [[ ! -f "$opencv/OpenCVConfig.cmake" ]]; then
     fi
     "$root/Dartomat_detection/setup/build_opencv.sh"
 fi
-# A build folder from before the detection was always part of the app:
-# switching it over leaves parts unbuilt, so start afresh.
-if grep -q "DARTOMAT_WITH_LOCAL_DETECTION:BOOL=OFF" "$build/CMakeCache.txt" 2>/dev/null; then
+# A build folder made with an older layout of the libraries is started
+# afresh: moc keeps code of files that moved to another library, and the link
+# then fails ("undefined reference to ... LocalDetection"). Raise the number
+# whenever files move between libraries.
+layout=2
+if [[ -d "$build" && "$(cat "$build/.dartomat-layout" 2>/dev/null)" != "$layout" ]]; then
     rm -rf "$build"
 fi
+mkdir -p "$build"
+echo "$layout" > "$build/.dartomat-layout"
 
 "$qt/bin/qt-cmake" -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DDARTOMAT_BUILD_TESTS=OFF \

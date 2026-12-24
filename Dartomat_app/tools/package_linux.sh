@@ -37,12 +37,16 @@ if (( ${#missing[@]} > 0 )); then
     exit 1
 fi
 
-# A build folder from before the detection was always part of the app:
-# switching it over leaves parts unbuilt (moc misses the added files), so
-# start afresh.
-if grep -q "DARTOMAT_WITH_LOCAL_DETECTION:BOOL=OFF" "$build/CMakeCache.txt" 2>/dev/null; then
+# A build folder made with an older layout of the libraries is started
+# afresh: moc keeps code of files that moved to another library, and the link
+# then fails ("undefined reference to ... LocalDetection"). Raise the number
+# whenever files move between libraries.
+layout=2
+if [[ -d "$build" && "$(cat "$build/.dartomat-layout" 2>/dev/null)" != "$layout" ]]; then
     rm -rf "$build"
 fi
+mkdir -p "$build"
+echo "$layout" > "$build/.dartomat-layout"
 
 cmake -S "$root" -B "$build" -DCMAKE_BUILD_TYPE=Release \
     -DDARTOMAT_BUILD_APP=ON -DDARTOMAT_BUILD_DETECTION=OFF -DDARTOMAT_BUILD_TESTS=OFF \
@@ -54,5 +58,7 @@ deb="$(ls -t "$build"/packages/*.deb | head -1)"
 echo "Package: $deb"
 
 if [[ "${1:-}" == "install" ]]; then
-    sudo apt install -y "$deb"
+    # --reinstall: the version number stays 0.1.0 between builds, and apt
+    # would otherwise keep the installed copy ("already the newest version").
+    sudo apt install -y --reinstall "$deb"
 fi

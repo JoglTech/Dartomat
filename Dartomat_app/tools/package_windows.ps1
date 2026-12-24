@@ -43,12 +43,17 @@ if (-not $OpenCVDir) {
 if (-not (Test-Path "$OpenCVDir\OpenCVConfig.cmake")) {
     throw "No OpenCV in $OpenCVDir"
 }
-# A build folder from before the detection was always part of the app:
-# switching it over leaves parts unbuilt, so start afresh.
-$cache = Join-Path $build "CMakeCache.txt"
-if ((Test-Path $cache) -and (Select-String -Path $cache -Pattern "DARTOMAT_WITH_LOCAL_DETECTION:BOOL=OFF" -Quiet)) {
+# A build folder made with an older layout of the libraries is started
+# afresh: moc keeps code of files that moved to another library, and the link
+# then fails ("unresolved external ... LocalDetection"). Raise the number
+# whenever files move between libraries.
+$layout = "2"
+$stamp = Join-Path $build ".dartomat-layout"
+if ((Test-Path $build) -and (-not (Test-Path $stamp) -or (Get-Content $stamp -Raw).Trim() -ne $layout)) {
     Remove-Item -Recurse -Force $build
 }
+New-Item -ItemType Directory -Force -Path $build | Out-Null
+Set-Content -Path $stamp -Value $layout
 $detectionArgs = @("-DDARTOMAT_WITH_LOCAL_DETECTION=ON", "-DOpenCV_DIR=$OpenCVDir", "-DOpenCV_STATIC=ON")
 
 if (-not (Test-Path "$QtDir\lib\cmake\Qt6Bluetooth")) {
