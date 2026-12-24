@@ -299,8 +299,8 @@ void testAlmostEmpty()
     expectEvents(scene.show("d17", 2000), "removed HIT 25 OUTER_BULL; ", "one is pulled");
     expectEvents(scene.show("d17", 6000), "", "the other one stays in: no takeout");
     const JpegSet marked = withMark("empty");
-    expectEvents(scene.show(marked, 2000), "removed HIT 17 DOUBLE; ", "the last one is pulled, but the board looks changed");
-    expectEvents(scene.show(marked, 4000), "TAKEOUT; ", "all counted darts are out: a takeout after a pause");
+    expectEvents(scene.show(marked, 1000), "removed HIT 17 DOUBLE; ", "the last one is pulled, but the board looks changed");
+    expectEvents(scene.show(marked, 1500), "TAKEOUT; ", "all counted darts are out: a takeout after a 2 s pause");
     expectEvents(scene.show("d17") + scene.show(withMark("d17-bull")), "HIT 17 DOUBLE; HIT 25 OUTER_BULL; ",
                  "and the board as it looks now counts as empty");
 }

@@ -37,8 +37,10 @@ constexpr auto kUnclearRetry = milliseconds(500);
 // Longer than anyone holds still in front of the board.
 constexpr auto kUnclearTimeout = milliseconds(3000);
 constexpr auto kRoutineInterval = milliseconds(5000);
-// Whoever pulls darts one by one doesn't pause that long.
-constexpr auto kPullingTime = milliseconds(4000);
+// Whoever pulls darts one by one doesn't pause that long. Ends the turn when
+// all counted darts are out but the board doesn't look quite empty (2 s at
+// the user's request, 2026-12-24; was 4 s).
+constexpr auto kPullingTime = milliseconds(2000);
 
 constexpr double kRemovalShare = 0.8; // see findRemovedShare()
 
