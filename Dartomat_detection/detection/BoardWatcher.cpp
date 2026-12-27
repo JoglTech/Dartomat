@@ -6,6 +6,7 @@
 
 #include <opencv2/core.hpp>
 #include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
 
 namespace dartomat::detection {
 
@@ -43,6 +44,18 @@ constexpr auto kRoutineInterval = milliseconds(5000);
 constexpr auto kPullingTime = milliseconds(2000);
 
 constexpr double kRemovalShare = 0.8; // see findRemovedShare()
+
+// A dart is gone where its picture looks like the empty board again: up to
+// this share of where it changed the picture may still differ (the hole it
+// left, a wire it moved, the light). One that is still there differs in
+// nearly all of it.
+constexpr double kDartLeft = 0.3;
+// Smaller views of a dart say little about it.
+constexpr int kMinDartView = 300;
+constexpr std::size_t kMaxRememberedDarts = 12;
+// Elsewhere, more than this in two cameras is something new, like the next
+// dart (an edge dart: about 800 pixels).
+constexpr int kNewPixels = 500;
 
 // The first picture in the light of the second one, as far as it may be
 // flickering. A camera reads the picture row by row, so the light can differ
@@ -175,11 +188,14 @@ void BoardWatcher::setModel(std::size_t index, const std::optional<CameraModel> 
     }
 
     // The other cameras still know the board and its darts.
-    mCurrent.before[index] = cv::Mat();
-    mCurrent.empty[index] = cv::Mat();
-    if (mTrusted) {
-        mTrusted->before[index] = cv::Mat();
-        mTrusted->empty[index] = cv::Mat();
+    for (Reference *reference : { &mCurrent, mTrusted ? &*mTrusted : nullptr }) {
+        if (reference) {
+            reference->before[index] = cv::Mat();
+            reference->empty[index] = cv::Mat();
+            for (std::vector<cv::Mat1b> &dart : reference->darts) {
+                dart[index] = cv::Mat1b(); // it may see the board from elsewhere now
+            }
+        }
     }
     mMoved = true;
     mNextEvaluation = microseconds(0);
@@ -436,7 +452,7 @@ BoardWatcher::Finding BoardWatcher::recognize(Reference &reference, const std::v
         accept(reference, pictures); // keeps up with slow changes of the light
         return Finding::Unchanged;
     }
-    if (reference.occupied && isEmpty(reference, pictures)) {
+    if (reference.occupied && (isEmpty(reference, pictures) || areDartsGone(reference, pictures))) {
         takeOut(reference, pictures);
         return Finding::Understood;
     }
@@ -460,6 +476,7 @@ BoardWatcher::Finding BoardWatcher::recognize(Reference &reference, const std::v
         mPulling = false;
         reference.occupied = true;
         ++reference.dartCount;
+        rememberDart(reference, views);
         accept(reference, pictures);
         emitEvent({ BoardEventType::Dart, {}, *dart, reference.dartCount, {}, std::move(views) });
         return Finding::Understood;
@@ -487,8 +504,10 @@ void BoardWatcher::giveUp(const std::vector<cv::Mat> &pictures, const std::strin
     // part of that (a hand, darts pulled together, a bent flight) -- nobody
     // throws in the meantime.
     // But not something that appeared: that is a dart, if not recognized.
+    // Something where no dart of this turn was is the next dart, not part of
+    // pulling (if the board wasn't recognized as empty before).
     const double removedShare = findRemovedShare(views);
-    const bool pulling = mPulling && removedShare > 0.5;
+    const bool pulling = mPulling && removedShare > 0.5 && !isSomethingNew(mCurrent, views);
     if ((mostPixels < 3 * kMaxDartPixels && removedShare > kRemovalShare)
         || (pulling && mostPixels < 6 * kMaxDartPixels)) {
         mTrusted.reset();
@@ -518,6 +537,7 @@ void BoardWatcher::giveUp(const std::vector<cv::Mat> &pictures, const std::strin
     }
     mCurrent.occupied = true;
     ++mCurrent.dartCount;
+    rememberDart(mCurrent, views);
     accept(mCurrent, pictures);
     emitEvent({ BoardEventType::Unclear, {}, {}, mCurrent.dartCount, problem, std::move(views) });
 }
@@ -559,6 +579,9 @@ int BoardWatcher::countChangedOnBoard(const DartView &view) const
 
 bool BoardWatcher::isNowEmpty(const Reference &reference, const std::vector<cv::Mat> &pictures) const
 {
+    if (areDartsGone(reference, pictures)) {
+        return true;
+    }
     const std::vector<DartView> views = compare(reference.empty, pictures);
     if (views.size() < 2) {
         return reference.dartCount == 0; // not known how it looks: as far as counted
@@ -568,6 +591,61 @@ bool BoardWatcher::isNowEmpty(const Reference &reference, const std::vector<cv::
     return std::all_of(views.begin(), views.end(),
                        [this](const DartView &view) { return isUnchanged(countChangedOnBoard(view)); })
         || findRemovedShare(views) > kRemovalShare;
+}
+
+bool BoardWatcher::areDartsGone(const Reference &reference, const std::vector<cv::Mat> &pictures) const
+{
+    if (reference.darts.empty() || countKnown(reference.empty) < 2) {
+        return false;
+    }
+    const std::vector<DartView> views = compare(reference.empty, pictures);
+    for (const std::vector<cv::Mat1b> &dart : reference.darts) {
+        int judged = 0;
+        for (const DartView &view : views) {
+            const cv::Mat1b &where = dart[view.camera];
+            const int size = where.empty() ? 0 : cv::countNonZero(where);
+            if (size < kMinDartView) {
+                continue;
+            }
+            ++judged;
+            if (cv::countNonZero(view.change.mask & where) > kDartLeft * size) {
+                return false; // still there, or something else in its place
+            }
+        }
+        if (judged == 0) {
+            return false; // can't tell
+        }
+    }
+    return !isSomethingNew(reference, views); // like the next dart
+}
+
+bool BoardWatcher::isSomethingNew(const Reference &reference, const std::vector<DartView> &views) const
+{
+    int newViews = 0;
+    for (const DartView &view : views) {
+        cv::Mat1b elsewhere = view.change.mask.clone();
+        for (const std::vector<cv::Mat1b> &dart : reference.darts) {
+            if (!dart[view.camera].empty()) {
+                cv::Mat1b around;
+                cv::dilate(dart[view.camera], around, cv::Mat(), cv::Point(-1, -1), 5);
+                elsewhere.setTo(0, around);
+            }
+        }
+        newViews += cv::countNonZero(elsewhere) > kNewPixels ? 1 : 0;
+    }
+    return newViews >= 2;
+}
+
+void BoardWatcher::rememberDart(Reference &reference, const std::vector<DartView> &views) const
+{
+    if (reference.darts.size() >= kMaxRememberedDarts) {
+        return;
+    }
+    std::vector<cv::Mat1b> dart(mCameras.size());
+    for (const DartView &view : views) {
+        dart[view.camera] = view.change.mask.clone();
+    }
+    reference.darts.push_back(std::move(dart));
 }
 
 bool BoardWatcher::isEmpty(const Reference &reference, const std::vector<cv::Mat> &pictures) const
@@ -590,6 +668,7 @@ void BoardWatcher::takeOut(Reference &reference, const std::vector<cv::Mat> &pic
 {
     reference.occupied = false;
     reference.dartCount = 0;
+    reference.darts.clear();
     accept(reference, pictures);
     mPulling = false;
     emitEvent({ BoardEventType::Takeout, {}, {}, 0, {}, {} });

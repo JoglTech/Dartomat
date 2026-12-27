@@ -299,10 +299,32 @@ void testAlmostEmpty()
     expectEvents(scene.show("d17", 2000), "removed HIT 25 OUTER_BULL; ", "one is pulled");
     expectEvents(scene.show("d17", 6000), "", "the other one stays in: no takeout");
     const JpegSet marked = withMark("empty");
-    expectEvents(scene.show(marked, 1000), "removed HIT 17 DOUBLE; ", "the last one is pulled, but the board looks changed");
-    expectEvents(scene.show(marked, 1500), "TAKEOUT; ", "all counted darts are out: a takeout after a 2 s pause");
+    expectEvents(scene.show(marked, 1000), "TAKEOUT; ",
+                 "the last one is pulled: a takeout, though the board looks changed a little");
     expectEvents(scene.show("d17") + scene.show(withMark("d17-bull")), "HIT 17 DOUBLE; HIT 25 OUTER_BULL; ",
                  "and the board as it looks now counts as empty");
+}
+
+// All darts pulled at once, and the board doesn't look quite like before
+// (holes, a moved wire): every dart of the turn is gone, so that is the
+// takeout -- right away, not only after a pause.
+void testAllPulledAtOnce()
+{
+    Scene scene;
+    scene.show("empty");
+    scene.show("d6");
+    scene.show("d6-s8");
+    scene.show("d6-s8-d20");
+    expectEvents(scene.show(withMark("empty"), 1000), "TAKEOUT; ", "three darts pulled together");
+    expectEvents(scene.show("d17"), "HIT 17 DOUBLE; ", "and the next turn starts normally");
+
+    Scene oneLeft;
+    oneLeft.show("empty");
+    oneLeft.show("d6");
+    oneLeft.show("d6-s8");
+    oneLeft.show("d6-s8-d20");
+    expectEvents(oneLeft.show(withMark("d6"), 8000), "several removed; ", "one dart left in: no takeout, however long");
+    expectEvents(oneLeft.show(withMark("empty"), 1000), "TAKEOUT; ", "until it is pulled too");
 }
 
 // Changes that only look like darts being pulled.
@@ -663,6 +685,7 @@ int main(int argc, char *argv[])
         testOnlyTheEmptyBoardEndsTheTurn();
         testSeveralRemoved();
         testNoFalseTakeout();
+        testAllPulledAtOnce();
         testAlmostEmpty();
     }
     if (part.empty() || part == "light") {

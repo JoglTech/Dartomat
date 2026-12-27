@@ -87,6 +87,9 @@ private:
         std::vector<cv::Mat> empty; // without darts
         bool occupied = false; // not empty since the last takeout
         int dartCount = 0;
+        // Where each dart of this turn changed the picture, by camera (empty:
+        // not seen there). Recognized or not.
+        std::vector<std::vector<cv::Mat1b>> darts;
     };
 
     enum class Finding
@@ -114,6 +117,11 @@ private:
     bool isEmpty(const Reference &reference, const std::vector<cv::Mat> &pictures) const;
     // After darts were removed: the only way a turn ends.
     bool isNowEmpty(const Reference &reference, const std::vector<cv::Mat> &pictures) const;
+    // Every dart of this turn is gone, whatever else changed on the board.
+    bool areDartsGone(const Reference &reference, const std::vector<cv::Mat> &pictures) const;
+    void rememberDart(Reference &reference, const std::vector<DartView> &views) const;
+    // Changed in two cameras where no dart of this turn was.
+    bool isSomethingNew(const Reference &reference, const std::vector<DartView> &views) const;
     void accept(Reference &reference, const std::vector<cv::Mat> &pictures) const;
     void takeOut(Reference &reference, const std::vector<cv::Mat> &pictures);
     void emitEvent(BoardEvent event);
