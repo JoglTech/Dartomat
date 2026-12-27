@@ -383,9 +383,7 @@ void BoardWatcher::evaluate(microseconds now)
     }
     // Or a dart that isn't recognized: then the next movement is the next
     // dart (nobody throws while pulling darts).
-    const bool dartSized = std::all_of(views.begin(), views.end(), [this](const DartView &view) {
-        return countChangedOnBoard(view) <= kMaxDartPixels && view.change.pixels <= 2 * kMaxDartPixels;
-    });
+    const bool dartSized = isDartSized(views);
     if (dartSized && !mPulling) {
         mUnclearPictures = pictures;
         mUnclearProblem = problem;
@@ -508,7 +506,7 @@ void BoardWatcher::giveUp(const std::vector<cv::Mat> &pictures, const std::strin
     if (!mTrusted) {
         mTrusted = mCurrent;
     }
-    if (mostPixels > kMaxDartPixels) {
+    if (!isDartSized(views)) {
         for (const DartView &view : views) {
             if (countChangedOnBoard(view) > kMaxDartPixels) {
                 mCurrent.empty[view.camera] = cv::Mat(); // no longer looks like that

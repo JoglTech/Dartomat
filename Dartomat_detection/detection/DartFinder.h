@@ -42,6 +42,14 @@ struct FoundDart
 
 // More changed pixels on the board than this in one camera are no dart.
 inline constexpr int kMaxDartPixels = 14000;
+// Except in the one camera the dart is close to: there it may cover up to
+// this (measured: 14000-19400 at the edge next to a camera). That camera is
+// then left out, the other two suffice.
+inline constexpr int kMaxNearDartPixels = 2 * kMaxDartPixels;
+
+// Whether the change may be one dart by its size: no camera above
+// kMaxNearDartPixels and at most one above kMaxDartPixels.
+bool isDartSized(const std::vector<DartView> &views);
 
 // Finds the one dart that was added or removed between the pictures.
 //
@@ -51,7 +59,8 @@ inline constexpr int kMaxDartPixels = 14000;
 // tip needn't be visible for that. Returns nothing if the change doesn't
 // look like exactly one dart in at least two cameras; the problem then says
 // why, for the log. A camera that sees the dart mostly in front of or
-// behind another one is left out if the other two suffice.
+// behind another one, or too large because it is close, is left out if the
+// other two suffice.
 std::optional<FoundDart> findDart(const std::vector<DartView> &views, std::string *problem = nullptr);
 
 // Whether things appeared on the board (0) or disappeared from it (1). The

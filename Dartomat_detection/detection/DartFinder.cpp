@@ -416,8 +416,38 @@ std::optional<FoundDart> findDartIn(const std::vector<DartView> &views, std::str
 
 } // namespace
 
+bool isDartSized(const std::vector<DartView> &views)
+{
+    int large = 0;
+    for (const DartView &view : views) {
+        const int onBoard = cv::countNonZero(view.change.mask & findBoardRegion(view.model, 0));
+        if (onBoard > kMaxNearDartPixels) {
+            return false;
+        }
+        if (onBoard > kMaxDartPixels || view.change.pixels > 2 * kMaxDartPixels) {
+            ++large;
+        }
+    }
+    return large <= 1;
+}
+
 std::optional<FoundDart> findDart(const std::vector<DartView> &views, std::string *problem)
 {
+    // A dart right next to one camera looks too large there; the other two
+    // see it fine.
+    if (views.size() == 3) {
+        std::vector<int> onBoard;
+        for (const DartView &view : views) {
+            onBoard.push_back(cv::countNonZero(view.change.mask & findBoardRegion(view.model, 0)));
+        }
+        const auto largest = std::max_element(onBoard.begin(), onBoard.end()) - onBoard.begin();
+        if (onBoard[static_cast<std::size_t>(largest)] > kMaxDartPixels && isDartSized(views)) {
+            std::vector<DartView> others = views;
+            others.erase(others.begin() + largest);
+            return findDartIn(others, problem);
+        }
+    }
+
     // Measured with darts placed right next to each other: above this, the
     // camera rather spoils the result.
     constexpr double kMaxOverlap = 0.6;

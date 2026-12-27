@@ -470,6 +470,40 @@ void testReplacedModel()
 // From the live test on 2026-12-21, 22:54: the third dart went into the
 // double 16 right next to its outer wire. The coloured ring ends about a
 // millimetre before the wire, so it was reported as a miss.
+// A dart right next to one camera looks too large there (live test of
+// 2026-12-21: 17400 and 16100 pixels); the other two cameras find it.
+void testDartCloseToACamera()
+{
+    for (const std::string name : { "near-cam1", "near-cam2" }) {
+        const JpegSet before = load(name + "-before");
+        const JpegSet after = load(name);
+        BoardWatcher watcher(kCameras);
+        std::vector<BoardEvent> events;
+        watcher.setEventHandler([&events](const BoardEvent &event) { events.push_back(event); });
+        for (std::size_t i = 0; i < kCameras; ++i) {
+            const auto calibration = calibrateCamera(decodeFrame({ before[i], {} })).calibration;
+            expect(calibration.has_value(), "the cameras of the live test can be calibrated");
+            watcher.setModel(i, calibration ? std::optional(calibration->model) : std::nullopt);
+        }
+        std::chrono::milliseconds time(0);
+        for (const JpegSet *pictures : { &before, &after }) {
+            for (int passed = 0; passed < 1000; passed += 33) {
+                time += std::chrono::milliseconds(33);
+                for (std::size_t i = 0; i < kCameras; ++i) {
+                    watcher.addFrame(i, { (*pictures)[i], time });
+                }
+            }
+        }
+        std::string seen;
+        for (const BoardEvent &event : events) {
+            if (event.type != BoardEventType::Ready) {
+                seen += event.type == BoardEventType::Dart ? "dart " : "other ";
+            }
+        }
+        expect(seen == "dart ", "a dart close to one camera is recognized (" + name + "): " + seen);
+    }
+}
+
 void testDartAtTheWire()
 {
     const JpegSet before = load("d16-wire-before");
@@ -642,6 +676,7 @@ int main(int argc, char *argv[])
         testDisturbedView();
         testNoiseIsNoRemoval();
         testDartAtTheWire();
+        testDartCloseToACamera();
         testDiagnostics();
     }
     if (part.empty() || part == "detector") {
