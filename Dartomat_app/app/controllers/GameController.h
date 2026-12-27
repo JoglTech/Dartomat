@@ -234,8 +234,8 @@ public:
     Q_INVOKABLE bool correctDart(int index, int sector, int ring);
 
     // Like startMatch(), but first everybody throws one dart at the bull,
-    // in line-up order; the closest starts, the others follow round the
-    // table. The match itself starts once that is decided.
+    // in line-up order; the closest starts, the others follow by how close
+    // they came (see BullOff). The match itself starts once that is decided.
     Q_INVOKABLE bool startBullOff(const QVariantList &playerIds, int gameType, const QVariantMap &options);
 
     // Ends the bull-off: this player (line-up index) starts.

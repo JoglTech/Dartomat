@@ -86,7 +86,20 @@ void BullOff::finishRound()
         }
     }
 
+    // Those out now rank ahead of those out in earlier rounds.
+    std::vector<int> out;
+    for (const int player : mState.competitors) {
+        if (std::find(tied.begin(), tied.end(), player) == tied.end()) {
+            out.push_back(player);
+        }
+    }
+    std::sort(out.begin(), out.end()); // line-up order among equals
+    std::stable_sort(out.begin(), out.end(),
+                     [&](int a, int b) { return compare(throwOf(a), throwOf(b)) < 0; });
+    mState.placed.insert(mState.placed.begin(), out.begin(), out.end());
+
     if (tied.size() == 1) {
+        mState.competitors = tied; // the others are placed now
         mState.winner = best;
         return;
     }
@@ -152,8 +165,25 @@ std::vector<int> BullOff::getOrder() const
     if (mState.winner < 0) {
         return order;
     }
-    for (int i = 0; i < count; ++i) {
-        order.push_back((mState.winner + i) % count);
+    // The winner, those still competing when it was decided (by hand) in
+    // line-up order, then everybody out earlier.
+    const std::vector<int> competing = [this] {
+        std::vector<int> players = mState.competitors;
+        std::sort(players.begin(), players.end());
+        return players;
+    }();
+    order.push_back(mState.winner);
+    for (const std::vector<int> *group : { &competing, &mState.placed }) {
+        for (const int player : *group) {
+            if (std::find(order.begin(), order.end(), player) == order.end()) {
+                order.push_back(player);
+            }
+        }
+    }
+    for (int i = 0; i < count; ++i) { // in case of a player nobody placed
+        if (std::find(order.begin(), order.end(), i) == order.end()) {
+            order.push_back(i);
+        }
     }
     return order;
 }

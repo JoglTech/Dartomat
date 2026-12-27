@@ -157,6 +157,36 @@ void testBullOff()
     tie.record(kMiss);
     expect(tie.getWinner() == 2 && tie.getOrder() == std::vector<int>({ 2, 0, 1 }), "bull-off: decided in round 2");
 
+    // Players 1 and 3 tie, player 2 is furthest; 1 wins the rethrow: 3 is
+    // second, 2 last -- not round the table from 1.
+    BullOff rethrow;
+    rethrow.start(3);
+    rethrow.record(kOuterBull);
+    rethrow.record(s(20), 90.0);
+    rethrow.record(kOuterBull);
+    rethrow.record(s(5), 40.0); // player 3 first in the rethrow
+    rethrow.record(kOuterBull);
+    expect(rethrow.getWinner() == 0 && rethrow.getOrder() == std::vector<int>({ 0, 2, 1 }),
+           "bull-off: the loser of a rethrow plays before those out earlier");
+
+    BullOff ranked;
+    ranked.start(4);
+    ranked.record(s(1), 70.0);
+    ranked.record(s(2), 90.0);
+    ranked.record(kInnerBull);
+    ranked.record(s(3), 50.0);
+    expect(ranked.getOrder() == std::vector<int>({ 2, 3, 0, 1 }), "bull-off: the others by how close they came");
+
+    BullOff byHand;
+    byHand.start(4);
+    byHand.record(kOuterBull);
+    byHand.record(kMiss);
+    byHand.record(kOuterBull);
+    byHand.record(s(4), 60.0);
+    byHand.decide(2);
+    expect(byHand.getOrder() == std::vector<int>({ 2, 0, 3, 1 }),
+           "bull-off: decided by hand, the other tied player comes next");
+
     BullOff keypad;
     keypad.start(2);
     keypad.record(s(20));

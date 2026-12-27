@@ -21,7 +21,8 @@ struct BullOffThrow
 // decides if it is known for both darts. Two darts in the same bull ring,
 // or two darts nobody can tell apart (no distance, e.g. entered on the
 // keypad), are a tie: the tied players throw again, in reverse order, until
-// one is closest.
+// one is closest. Everybody else plays in the order of how close they came:
+// whoever lost a rethrow comes before those who were out earlier.
 class BullOff
 {
 public:
@@ -52,8 +53,10 @@ public:
     const std::optional<BullOffThrow> &getThrow(int player) const;
 
     int getWinner() const; // -1 until decided
-    // The order to play in: the winner first, then round the table from
-    // there (line-up order). Empty until decided.
+    // The order to play in: by how close each came, the winner first. The
+    // losers of a rethrow come before those who were out in an earlier
+    // round; players that can't be told apart keep their line-up order.
+    // Empty until decided.
     std::vector<int> getOrder() const;
 
     // <0: a is closer to the bull, 0: can't tell them apart, >0: b is.
@@ -63,6 +66,7 @@ private:
     struct State
     {
         std::vector<int> competitors; // this round, in throwing order
+        std::vector<int> placed;      // out in earlier rounds, closest first
         std::size_t next = 0;         // index into competitors
         std::vector<std::optional<BullOffThrow>> throws;
         int round = 1;
