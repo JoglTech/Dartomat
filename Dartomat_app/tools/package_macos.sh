@@ -86,8 +86,9 @@ codesign --verify --deep --strict "$stage/Dartomat.app"
 ln -s /Applications "$stage/Applications"
 dmg="$build/$name.dmg"
 rm -f "$dmg"
-if diskutil image create from --help >/dev/null 2>&1; then
-    # macOS 26 and later; hdiutil's create is deprecated there.
+if diskutil image create from --help 2>&1 | grep -q -- "--volumeName"; then
+    # macOS 26 and later; hdiutil's create is deprecated there. (macOS 15
+    # has "diskutil image create from" too, but without --volumeName.)
     diskutil image create from --format UDZO --volumeName "Dartomat $version" "$stage" "$dmg" >/dev/null
 else
     hdiutil create -volname "Dartomat $version" -srcfolder "$stage" -format UDZO "$dmg" >/dev/null

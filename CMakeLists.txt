@@ -13,6 +13,12 @@ project(Dartomat LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Visual C++ otherwise reads the sources and stores their text in the
+# Windows code page: the heart of Killer ("\u2665") became a "?".
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
 # Without optimization the image processing would be several times slower.
 get_property(isMultiConfig GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 if(NOT CMAKE_BUILD_TYPE AND NOT isMultiConfig)
@@ -48,6 +54,15 @@ endif()
 
 if(DARTOMAT_BUILD_TESTS)
     enable_testing()
+endif()
+
+# Qt once for the whole project, before the subfolders: Qt writes the list of
+# commands its deploy scripts may use from the Qt6::Core of the first folder
+# that finds it, and a Qt6::Core found later in another folder doesn't add to
+# it -- the Windows package then failed with "Unknown CMake command
+# qt6_deploy_qml_imports". Found up here, every folder shares one Qt6::Core.
+if(DARTOMAT_BUILD_APP)
+    find_package(Qt6 REQUIRED COMPONENTS Core Qml)
 endif()
 
 add_subdirectory(Dartomat_common)
