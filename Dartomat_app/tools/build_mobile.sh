@@ -15,7 +15,7 @@
 #       QT_ANDROID_KEYSTORE_PATH, QT_ANDROID_KEYSTORE_ALIAS,
 #       QT_ANDROID_KEYSTORE_STORE_PASS, QT_ANDROID_KEYSTORE_KEY_PASS.
 #
-# Needs Qt for iOS/Android with the matching macOS Qt next to it (default
+# Needs Qt for iOS/Android with the matching desktop Qt next to it (default
 # ~/Qt/6.11.1, else set QT_ROOT), Xcode for iOS, and for Android the SDK
 # (default ~/Library/Android/sdk, else ANDROID_SDK_ROOT) with NDK
 # 27.2.12479018 and JDK 17 (JAVA_HOME, default Homebrew's openjdk@17).
@@ -23,6 +23,13 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 qt_root="${QT_ROOT:-$HOME/Qt/6.11.1}"
+# The desktop Qt of the machine building it, for moc, qmlcachegen and co.
+# (Android can also be built on Linux, e.g. by the GitHub workflow.)
+if [[ "$(uname)" == Linux ]]; then
+    qt_host="$qt_root/gcc_64"
+else
+    qt_host="$qt_root/macos"
+fi
 platform="${1:-}"
 
 case "$platform" in
@@ -62,7 +69,7 @@ android)
 
     "$qt_root/android_arm64_v8a/bin/qt-cmake" -S "$root" -B "$root/build-android" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release -DDARTOMAT_BUILD_TESTS=OFF -DQT_ANDROID_SIGN_APK=ON \
-        -DANDROID_SDK_ROOT="$sdk" -DANDROID_NDK_ROOT="$sdk/ndk/27.2.12479018" -DQT_HOST_PATH="$qt_root/macos"
+        -DANDROID_SDK_ROOT="$sdk" -DANDROID_NDK_ROOT="$sdk/ndk/27.2.12479018" -DQT_HOST_PATH="$qt_host"
     cmake --build "$root/build-android" --target apk
 
     apk="$(find "$root/build-android/Dartomat_app/app/android-build/build/outputs/apk/release" \

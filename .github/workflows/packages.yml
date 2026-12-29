@@ -1,0 +1,181 @@
+# Builds the app's installable packages for Windows, macOS, Linux and
+# Android on GitHub's machines.
+#
+# Start it by hand: GitHub > Actions > "Packages" > "Run workflow". It also
+# runs for a pushed version tag (git tag v0.2.0 && git push origin v0.2.0),
+# and then puts all packages on a GitHub release of that tag.
+#
+# The packages are under the finished run, section "Artifacts":
+#   Dartomat-windows  Setup .exe and portable .zip (Qt and runtime inside)
+#   Dartomat-macos    .dmg for Apple Silicon and Intel (signed ad hoc)
+#   Dartomat-linux    .deb for Ubuntu 26.04 (uses the distribution's Qt)
+#   Dartomat-android  .apk (signed with a debug key)
+#
+# Not run on every push: on a private repository the free minutes count a
+# Windows minute twice and a macOS minute ten times.
+name: Packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+env:
+  QT_VERSION: "6.11.1"
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache Qt
+        id: qt-cache
+        uses: actions/cache@v6
+        with:
+          path: C:\Qt
+          key: qt-windows-${{ env.QT_VERSION }}-msvc2022_64-bluetooth
+
+      - name: Install Qt
+        if: steps.qt-cache.outputs.cache-hit != 'true'
+        run: |
+          python -m pip install aqtinstall
+          python -m aqt install-qt windows desktop $env:QT_VERSION win64_msvc2022_64 -m qtconnectivity -O C:\Qt
+
+      - name: Cache OpenCV
+        uses: actions/cache@v6
+        with:
+          path: build-deps\opencv
+          key: opencv-windows-${{ hashFiles('Dartomat_detection/setup/build_opencv.ps1') }}
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build
+        run: powershell -ExecutionPolicy Bypass -File Dartomat_app\tools\package_windows.ps1 -QtDir "C:\Qt\$env:QT_VERSION\msvc2022_64"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Dartomat-windows
+          path: |
+            build-windows\packages\*.exe
+            build-windows\packages\*.zip
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache Qt
+        id: qt-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/Qt
+          key: qt-macos-${{ env.QT_VERSION }}-bluetooth
+
+      - name: Install Qt
+        if: steps.qt-cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/aqt"
+          "$RUNNER_TEMP/aqt/bin/pip" install aqtinstall
+          "$RUNNER_TEMP/aqt/bin/aqt" install-qt mac desktop "$QT_VERSION" clang_64 -m qtconnectivity -O ~/Qt
+
+      - name: Cache OpenCV
+        uses: actions/cache@v6
+        with:
+          path: build-deps/opencv
+          key: opencv-macos-${{ hashFiles('Dartomat_detection/setup/build_opencv.sh') }}
+
+      - name: Install build tools
+        run: brew install ninja nasm || true
+
+      - name: Build
+        run: QT_MACOS="$HOME/Qt/$QT_VERSION/macos" Dartomat_app/tools/package_macos.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Dartomat-macos
+          path: build-macos/*.dmg
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-latest
+    # The .deb depends on the distribution's Qt, so it is built on the
+    # release it is meant for.
+    container: ubuntu:26.04
+    steps:
+      - name: Install build tools and libraries
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            git ca-certificates cmake g++ dpkg-dev file qt6-base-dev qt6-declarative-dev \
+            qt6-declarative-dev-tools qt6-connectivity-dev libqt6sql6-sqlite qml6-module-qtquick \
+            qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-templates \
+            qml6-module-qtqml-workerscript libopencv-dev
+
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: Dartomat_app/tools/package_linux.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Dartomat-linux
+          path: build-linux/packages/*.deb
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache Qt
+        id: qt-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/Qt
+          key: qt-android-${{ env.QT_VERSION }}-arm64-bluetooth
+
+      - name: Install Qt
+        if: steps.qt-cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/aqt"
+          "$RUNNER_TEMP/aqt/bin/pip" install aqtinstall
+          "$RUNNER_TEMP/aqt/bin/aqt" install-qt linux desktop "$QT_VERSION" linux_gcc_64 -m qtconnectivity -O ~/Qt
+          "$RUNNER_TEMP/aqt/bin/aqt" install-qt all_os android "$QT_VERSION" android_arm64_v8a -m qtconnectivity -O ~/Qt
+
+      - name: Install the Android NDK and Ninja
+        run: |
+          sudo apt-get install -y ninja-build
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
+
+      - name: Build
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          QT_ROOT="$HOME/Qt/$QT_VERSION" Dartomat_app/tools/build_mobile.sh android
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Dartomat-android
+          path: build-android/Dartomat.apk
+          if-no-files-found: error
+
+  release:
+    # For a version tag: all packages on the tag's GitHub release.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos, linux, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" --title "Dartomat $GITHUB_REF_NAME" --generate-notes
