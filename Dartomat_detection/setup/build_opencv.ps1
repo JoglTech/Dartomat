@@ -60,4 +60,4 @@ Invoke-Step { cmake -S $source -B $build @options }
 Invoke-Step { cmake --build $build --config Release --parallel }
 Invoke-Step { cmake --install $build --config Release }
 
-Write-Host "OpenCV $Version: $prefix"
+Write-Host "OpenCV ${Version}: $prefix"
