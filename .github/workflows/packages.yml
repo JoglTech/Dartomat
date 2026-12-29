@@ -34,12 +34,14 @@ jobs:
         uses: actions/cache@v6
         with:
           path: C:\Qt
-          key: qt-windows-${{ env.QT_VERSION }}-msvc2022_64-bluetooth
+          key: qt-windows-${{ env.QT_VERSION }}-msvc2022_64-bluetooth-v2
 
       - name: Install Qt
         if: steps.qt-cache.outputs.cache-hit != 'true'
         run: |
-          python -m pip install aqtinstall
+          # aqtinstall 3.3.0 doesn't know the folder layout Qt uses for
+          # Windows since 6.11; the fix is only on its master so far.
+          python -m pip install "git+https://github.com/miurahr/aqtinstall.git@4c75985"
           python -m aqt install-qt windows desktop $env:QT_VERSION win64_msvc2022_64 -m qtconnectivity -O C:\Qt
 
       - name: Cache OpenCV
