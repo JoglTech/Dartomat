@@ -1,4 +1,7 @@
 {
    "cmake.sourceDirectory": "${workspaceFolder}",
-   "cmake.buildDirectory": "${workspaceFolder}/build"
+   "cmake.buildDirectory": "${workspaceFolder}/build",
+   "cmake.configureSettings": {
+      "CMAKE_PREFIX_PATH": "${userHome}/Qt/6.11.1/macos"
+   }
 }

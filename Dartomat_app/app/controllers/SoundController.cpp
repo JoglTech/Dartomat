@@ -45,8 +45,12 @@ SoundController::SoundController(GameController *game, QObject *parent)
     }
 #endif
 #ifdef DARTOMAT_HAS_SPEECH
-    if (!QTextToSpeech::availableEngines().isEmpty()) {
-        mSpeech = new QTextToSpeech(this);
+    // The real engine of the system; Qt's "mock" engine (shipped with some
+    // Qt installs) only pretends to speak.
+    QStringList engines = QTextToSpeech::availableEngines();
+    engines.removeAll(QStringLiteral("mock"));
+    if (!engines.isEmpty()) {
+        mSpeech = new QTextToSpeech(engines.first(), this);
         // Some engines only know their voices once they are ready.
         chooseVoice();
         connect(mSpeech, &QTextToSpeech::stateChanged, this, [this](QTextToSpeech::State state) {
