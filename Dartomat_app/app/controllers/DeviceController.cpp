@@ -1,5 +1,6 @@
 #include "app/controllers/DeviceController.h"
 
+#include <algorithm>
 #include <memory>
 
 #include <QCoreApplication>
@@ -12,6 +13,7 @@
 
 #include "app/controllers/SettingsController.h"
 #include "device/BluetoothManager.h"
+#include "protocol/DeviceMessage.h"
 
 namespace dartomat::app {
 
@@ -66,6 +68,8 @@ DeviceController::DeviceController(SettingsController *settings, QObject *parent
     if (mSettings) {
         connect(mSettings, &SettingsController::localCameraIdsChanged, this,
                 &DeviceController::applyLocalDetectionSettings);
+        // Unticking a camera that isn't connected drops it from the list.
+        connect(mSettings, &SettingsController::localCameraIdsChanged, this, &DeviceController::localCamerasChanged);
         connect(mSettings, &SettingsController::localReplayFolderChanged, this,
                 &DeviceController::applyLocalDetectionSettings);
         connect(mSettings, &SettingsController::localDetectionEnabledChanged, this,
@@ -162,7 +166,38 @@ bool DeviceController::isLocalDetectionSupported() const
 
 QVariantList DeviceController::getLocalCameras() const
 {
-    return mLocalCameras;
+    QVariantList cameras = mLocalCameras;
+#ifdef DARTOMAT_WITH_LOCAL_DETECTION
+    if (mLocalCamerasSearched && mSettings) {
+        for (const QString &id : mSettings->getLocalCameraIds()) {
+            const bool found = std::any_of(mLocalCameras.cbegin(), mLocalCameras.cend(), [&id](const QVariant &camera) {
+                return camera.toMap().value(QStringLiteral("id")).toString() == id;
+            });
+            if (!found) {
+                cameras.append(QVariantMap {
+                    { QStringLiteral("id"), id },
+                    { QStringLiteral("name"),
+                      tr("%1 (not connected)").arg(device::LocalDetection::describeCamera(id)) },
+                    { QStringLiteral("missing"), true },
+                });
+            }
+        }
+    }
+#endif
+    return cameras;
+}
+
+bool DeviceController::canRecalibrate() const
+{
+    return mDeviceManager.getConnectionState() == device::DeviceConnectionState::Connected
+        && !device::SimulatedBoard::isSimulator(mDeviceManager.getCurrentDevice());
+}
+
+void DeviceController::recalibrateCameras()
+{
+    if (canRecalibrate()) {
+        mDeviceManager.sendMessage(common::DeviceMessage::calibrate());
+    }
 }
 
 bool DeviceController::isFindingLocalCameras() const
@@ -205,8 +240,10 @@ void DeviceController::findLocalCameras()
             mLocalCameras.append(QVariantMap {
                 { QStringLiteral("id"), camera.id },
                 { QStringLiteral("name"), camera.name },
+                { QStringLiteral("missing"), false },
             });
         }
+        mLocalCamerasSearched = true;
         mFindingLocalCameras = false;
         emit localCamerasChanged();
     });

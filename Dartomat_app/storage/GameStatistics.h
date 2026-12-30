@@ -16,7 +16,8 @@ struct StatValue
     {
         Count,   // whole number
         Decimal, // one decimal place
-        Percent  // one decimal place and "%"
+        Percent, // one decimal place and "%"
+        Double   // a double by its number: "D16", 25 "Bull"
     };
 
     std::string label;
@@ -41,6 +42,27 @@ struct GameTypeStatistics
 // replay doesn't match the stored throws (e.g. Killer, whose numbers are
 // random) only contribute what can be read from the darts alone.
 GameTypeStatistics computeGameTypeStatistics(core::GameType type, int playerId, const std::vector<GameResult> &games);
+
+// The game type's first figure (e.g. the 3-dart average) game by game, in
+// the order of games, for a chart; games where it isn't available are left
+// out.
+struct TrendPoint
+{
+    int gameId = 0;
+    std::string playedAt;
+    double value = 0.0;
+};
+struct Trend
+{
+    std::string label; // of the figure
+    StatValue::Format format = StatValue::Format::Decimal;
+    std::vector<TrendPoint> points;
+};
+Trend computeTrend(core::GameType type, int playerId, const std::vector<GameResult> &games);
+
+// How often the player hit each number in games of this type: index 0-19
+// the numbers 1-20 (any ring), 20 the bull (outer and inner), 21 misses.
+std::vector<int> countHitsByNumber(core::GameType type, int playerId, const std::vector<GameResult> &games);
 
 } // namespace dartomat::storage
 

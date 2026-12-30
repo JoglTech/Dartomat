@@ -58,6 +58,7 @@ GameController::GameController(storage::Database *database, QObject *parent)
     , mGame(core::createGame(core::GameType::X01))
     , mMatchConfirmed(false)
     , mBoardConnected(false)
+    , mFillingTurn(false)
     , mBullOffActive(false)
     , mBullOffGameType(0)
 {
@@ -348,6 +349,15 @@ bool GameController::isBullOffActive() const
     return mBullOffActive;
 }
 
+int GameController::getTurnScore() const
+{
+    if (mGame->getType() != core::GameType::X01 || mGame->isTurnBust()) {
+        return 0;
+    }
+    const int index = mGame->getCurrentPlayerIndex();
+    return mGame->getTurnStartScore() - mGame->getPlayers()[static_cast<std::size_t>(index)].getScore();
+}
+
 QVariantList GameController::getBullOffPlayers() const
 {
     QVariantList players;
@@ -636,6 +646,9 @@ void GameController::recordDart(const core::Dart &dart, storage::DartSource sour
     mMatchThrows.push_back(recorded);
 
     emit throwRecorded(playerIndex, dart.getSector(), static_cast<int>(dart.getRing()), dart.getPoints());
+    if (!mFillingTurn) {
+        emit dartThrown(playerIndex, dart.getSector(), static_cast<int>(dart.getRing()), dart.getPoints());
+    }
 
     if (outcome == core::ThrowOutcome::Bust) {
         emit bust(playerIndex);
@@ -692,14 +705,19 @@ void GameController::nextTurn()
 
     // Fill the turn up with misses, so every turn in the log has three
     // darts. In round games the last miss of the last round can end the leg.
+    mFillingTurn = true;
     for (int i = 0; i < kDartsPerTurn && !mGame->isTurnComplete()
          && mGame->getState() == core::GameState::InProgress;
          ++i) {
         recordDart(core::Dart(0, core::Ring::Miss), storage::DartSource::Manual);
     }
+    mFillingTurn = false;
 
-    mGame->endTurn();
+    const bool passed = mGame->endTurn() && mGame->getState() == core::GameState::InProgress;
     emit gameChanged();
+    if (passed) {
+        emit turnPassed(mGame->getCurrentPlayerIndex());
+    }
 }
 
 void GameController::markLastBoardDartUncertain()

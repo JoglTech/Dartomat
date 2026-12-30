@@ -73,6 +73,11 @@ public:
     // Empty until the camera is calibrated.
     std::optional<CameraCalibration> getCalibration(std::size_t camera) const;
     bool isCalibrated() const; // all cameras
+    // Forgets the calibration of all cameras and makes new ones (asked for
+    // by the user, e.g. after a camera was bumped). The detection starts
+    // afresh too, like after connecting: the board as it looks once they
+    // are calibrated is the empty board.
+    void recalibrate();
 
     // The most important PROBLEM at the moment, for an app that connects
     // later. Can be called from any thread, but not by the message handler.

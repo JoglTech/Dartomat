@@ -35,6 +35,10 @@ qt_add_executable(Dartomat
     controllers/PlayerController.h
     controllers/TournamentController.cpp
     controllers/TournamentController.h
+    controllers/SoundController.cpp
+    controllers/SoundController.h
+    controllers/DiagnosticsController.cpp
+    controllers/DiagnosticsController.h
 )
 
 # Used by app/Info.plist.in and app/ios/Info.plist.in (CMake substitutes these as ${VAR} when
@@ -119,6 +123,44 @@ target_link_libraries(Dartomat PRIVATE
     DartomatStorage
 )
 
+# Sound effects (Qt Multimedia) and the caller (Qt TextToSpeech). Optional:
+# without them the app is built silent (SoundController).
+# Both use Qt's private parts, so they must be exactly the Qt version of
+# the rest: a half-updated Qt (seen with Homebrew: qtbase 6.12.1 next to
+# qtspeech 6.11.1) would make the app crash on start. Then it's built
+# silent too.
+find_package(Qt6 QUIET OPTIONAL_COMPONENTS Multimedia TextToSpeech)
+if(TARGET Qt6::Multimedia AND Qt6Multimedia_VERSION VERSION_EQUAL Qt6Core_VERSION)
+    target_link_libraries(Dartomat PRIVATE Qt6::Multimedia)
+    target_compile_definitions(Dartomat PRIVATE DARTOMAT_HAS_SOUND_EFFECTS)
+elseif(TARGET Qt6::Multimedia)
+    message(WARNING "Qt Multimedia ${Qt6Multimedia_VERSION} doesn't match Qt ${Qt6Core_VERSION}: "
+                    "the app is built without sound effects")
+else()
+    message(STATUS "Qt Multimedia not found: the app is built without sound effects")
+endif()
+if(TARGET Qt6::TextToSpeech AND Qt6TextToSpeech_VERSION VERSION_EQUAL Qt6Core_VERSION)
+    target_link_libraries(Dartomat PRIVATE Qt6::TextToSpeech)
+    target_compile_definitions(Dartomat PRIVATE DARTOMAT_HAS_SPEECH)
+elseif(TARGET Qt6::TextToSpeech)
+    message(WARNING "Qt TextToSpeech ${Qt6TextToSpeech_VERSION} doesn't match Qt ${Qt6Core_VERSION}: "
+                    "the app is built without the caller")
+else()
+    message(STATUS "Qt TextToSpeech not found: the app is built without the caller")
+endif()
+qt_add_resources(Dartomat "app_sounds"
+    PREFIX "/sounds"
+    BASE resources/sounds
+    FILES
+        resources/sounds/hit.wav
+        resources/sounds/miss.wav
+        resources/sounds/bust.wav
+        resources/sounds/checkout.wav
+        resources/sounds/maximum.wav
+        resources/sounds/win.wav
+        resources/sounds/takeout.wav
+)
+
 # pragma Singleton in these files marks them as singletons for the QML
 # engine; this source property is what makes qt_add_qml_module register
 # them as singletons in the module's qmldir. Must be set before the
@@ -159,6 +201,8 @@ qt_add_qml_module(Dartomat
         qml/components/CricketBoard.qml
         qml/components/AppSwitch.qml
         qml/components/BoardProblemBanner.qml
+        qml/components/TrendChart.qml
+        qml/components/HitsChart.qml
         qml/theme/Colors.qml
         qml/theme/Fonts.qml
         qml/theme/Theme.qml

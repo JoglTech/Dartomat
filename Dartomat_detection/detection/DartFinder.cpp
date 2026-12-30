@@ -14,6 +14,9 @@ namespace dartomat::detection {
 
 namespace {
 
+// All sizes in pixels here are those of a 1280x720 picture; for other
+// cameras they are scaled by getPixelScale(), areas with its square.
+
 // A dart covers a few thousand pixels of the board, a hand many more.
 constexpr int kMinDartPixels = 80;
 
@@ -35,6 +38,11 @@ constexpr double kHalfWidth = 5; // pixels, half of a barrel
 constexpr double kMinLength = 30; // pixels
 constexpr double kFlightHalfWidth = 45; // pixels
 
+int scaleArea(double pixels, double scale)
+{
+    return std::max(1, cvRound(pixels * scale * scale));
+}
+
 double distanceTo(const cv::Point2d &point, const cv::Point2d &origin, const cv::Point2d &direction)
 {
     return std::abs((point - origin).cross(direction));
@@ -42,19 +50,20 @@ double distanceTo(const cv::Point2d &point, const cv::Point2d &origin, const cv:
 
 // Moves a line that roughly fits to the middle of the points it covers.
 std::optional<AxisLine> centerLine(const std::vector<cv::Point> &points, cv::Point2d origin, cv::Point2d direction,
-                                   double minSupport)
+                                   double minSupport, double scale)
 {
+    const double halfWidth = kHalfWidth * scale;
     std::vector<double> along;
     for (int i = 0; i < 5; ++i) {
         std::vector<cv::Point2d> close;
         cv::Point2d mean;
         for (const cv::Point &point : points) {
-            if (distanceTo(point, origin, direction) < kHalfWidth) {
+            if (distanceTo(point, origin, direction) < halfWidth) {
                 close.emplace_back(point);
                 mean += close.back();
             }
         }
-        if (static_cast<int>(close.size()) < kMinDartPixels / 2) {
+        if (static_cast<int>(close.size()) < scaleArea(kMinDartPixels / 2, scale)) {
             return std::nullopt;
         }
         mean /= static_cast<double>(close.size());
@@ -88,11 +97,11 @@ std::optional<AxisLine> centerLine(const std::vector<cv::Point> &points, cv::Poi
     // Changes elsewhere, e.g. the light on the wall behind, don't count.
     const auto around = std::count_if(points.begin(), points.end(), [&](const cv::Point &point) {
         const double position = (cv::Point2d(point) - origin).dot(direction);
-        return distanceTo(point, origin, direction) < kFlightHalfWidth && position > along.front() - kHalfWidth
-            && position < along.back() + kHalfWidth;
+        return distanceTo(point, origin, direction) < kFlightHalfWidth * scale && position > along.front() - halfWidth
+            && position < along.back() + halfWidth;
     });
     line.support = static_cast<double>(along.size()) / static_cast<double>(around);
-    if (cv::norm(line.lowerEnd - line.upperEnd) < kMinLength || line.support < minSupport) {
+    if (cv::norm(line.lowerEnd - line.upperEnd) < kMinLength * scale || line.support < minSupport) {
         return std::nullopt;
     }
     return line;
@@ -100,7 +109,7 @@ std::optional<AxisLine> centerLine(const std::vector<cv::Point> &points, cv::Poi
 
 // The lines that may be the dart, the most likely one first. Usually that is
 // the right one, but it may also be the edge of a flight.
-std::vector<AxisLine> findAxisLines(const cv::Mat1b &mask, cv::RNG &random)
+std::vector<AxisLine> findAxisLines(const cv::Mat1b &mask, cv::RNG &random, double scale)
 {
     constexpr std::size_t kMaxLines = 4;
     constexpr double kSameDirection = 0.12; // sine of the angle between two lines, about 7 degrees
@@ -109,7 +118,7 @@ std::vector<AxisLine> findAxisLines(const cv::Mat1b &mask, cv::RNG &random)
     constexpr double kMinSupport = 0.2; // a flight seen from its broad side takes up a lot
     std::vector<cv::Point> points;
     cv::findNonZero(mask, points);
-    if (static_cast<int>(points.size()) < kMinDartPixels) {
+    if (static_cast<int>(points.size()) < scaleArea(kMinDartPixels, scale)) {
         return {};
     }
 
@@ -128,11 +137,11 @@ std::vector<AxisLine> findAxisLines(const cv::Mat1b &mask, cv::RNG &random)
         const cv::Point2d a = pick();
         const cv::Point2d d = pick() - a;
         const double length = cv::norm(d);
-        if (length < kMinLength) {
+        if (length < kMinLength * scale) {
             continue;
         }
         const auto count = std::count_if(points.begin(), points.end(), [&](const cv::Point &point) {
-            return distanceTo(point, a, d / length) < kHalfWidth + 1;
+            return distanceTo(point, a, d / length) < (kHalfWidth + 1) * scale;
         });
         candidates.push_back({ a, d / length, count });
     }
@@ -144,13 +153,13 @@ std::vector<AxisLine> findAxisLines(const cv::Mat1b &mask, cv::RNG &random)
     for (const Candidate &candidate : candidates) {
         const bool known = std::any_of(different.begin(), different.end(), [&](const Candidate &other) {
             return std::abs(candidate.direction.cross(other.direction)) < kSameDirection
-                && distanceTo(candidate.origin, other.origin, other.direction) < kSameDistance;
+                && distanceTo(candidate.origin, other.origin, other.direction) < kSameDistance * scale;
         });
         if (known) {
             continue;
         }
         different.push_back(candidate);
-        if (const auto line = centerLine(points, candidate.origin, candidate.direction, kMinSupport)) {
+        if (const auto line = centerLine(points, candidate.origin, candidate.direction, kMinSupport, scale)) {
             lines.push_back(*line);
         }
         if (different.size() == kMaxLines) {
@@ -286,7 +295,7 @@ std::vector<AxisLine> withoutFlight(const Axis &axis, const std::vector<DartView
             const double along = (cv::Point2d(point) - top).dot(direction);
             return along < 0 || along > length;
         });
-        const auto better = centerLine(points, top, direction, 0);
+        const auto better = centerLine(points, top, direction, 0, getPixelScale(view.model.pictureSize));
         result.push_back(better.value_or(line));
         result.back().view = line.view;
         result.back().support = line.support;
@@ -301,10 +310,11 @@ bool isMoreThanOneDart(const Axis &axis, const std::vector<DartView> &views)
     constexpr int kMinOtherPixels = 800;
     int cameras = 0;
     for (const DartView &view : views) {
+        const double scale = getPixelScale(view.model.pictureSize);
         cv::Mat1b others = view.change.mask & findBoardRegion(view.model, 0);
         cv::line(others, view.model.project(axis.at(-5)), view.model.project(axis.at(kDartLength)), 0,
-                 cvRound(2 * kFlightHalfWidth));
-        cameras += cv::countNonZero(others) > kMinOtherPixels ? 1 : 0;
+                 std::max(1, cvRound(2 * kFlightHalfWidth * scale)));
+        cameras += cv::countNonZero(others) > scaleArea(kMinOtherPixels, scale) ? 1 : 0;
     }
     return cameras >= 2;
 }
@@ -387,10 +397,12 @@ double findRemovedShare(const std::vector<DartView> &views)
         if (counts[0] == 0 || counts[1] == 0) {
             continue;
         }
+        // As at 1280x720, so that each camera weighs the same.
+        const double scale = getPixelScale(view.model.pictureSize);
         for (const auto &[pixel, bed] : changed) {
             const double expected = sums[bed] / counts[bed];
             const double cleared = std::abs(before(pixel) - expected) - std::abs(after(pixel) - expected);
-            (cleared > 0 ? removed : added) += std::abs(cleared);
+            (cleared > 0 ? removed : added) += std::abs(cleared) / (scale * scale);
         }
     }
     return removed + added > kMinEvidence ? removed / (removed + added) : 0;
@@ -408,7 +420,8 @@ double findOverlap(const DartView &view)
         return 0;
     }
     cv::Mat1b near;
-    cv::dilate(view.otherDarts, near, cv::Mat(), cv::Point(-1, -1), kMargin);
+    cv::dilate(view.otherDarts, near, cv::Mat(), cv::Point(-1, -1),
+               std::max(1, cvRound(kMargin * getPixelScale(view.model.pictureSize))));
     return static_cast<double>(cv::countNonZero(view.change.mask & near)) / changed;
 }
 
@@ -420,11 +433,12 @@ bool isDartSized(const std::vector<DartView> &views)
 {
     int large = 0;
     for (const DartView &view : views) {
-        const int onBoard = cv::countNonZero(view.change.mask & findBoardRegion(view.model, 0));
+        const cv::Size size = view.model.pictureSize;
+        const int onBoard = toReferenceArea(cv::countNonZero(view.change.mask & findBoardRegion(view.model, 0)), size);
         if (onBoard > kMaxNearDartPixels) {
             return false;
         }
-        if (onBoard > kMaxDartPixels || view.change.pixels > 2 * kMaxDartPixels) {
+        if (onBoard > kMaxDartPixels || toReferenceArea(view.change.pixels, size) > 2 * kMaxDartPixels) {
             ++large;
         }
     }
@@ -438,7 +452,8 @@ std::optional<FoundDart> findDart(const std::vector<DartView> &views, std::strin
     if (views.size() == 3) {
         std::vector<int> onBoard;
         for (const DartView &view : views) {
-            onBoard.push_back(cv::countNonZero(view.change.mask & findBoardRegion(view.model, 0)));
+            onBoard.push_back(toReferenceArea(cv::countNonZero(view.change.mask & findBoardRegion(view.model, 0)),
+                                              view.model.pictureSize));
         }
         const auto largest = std::max_element(onBoard.begin(), onBoard.end()) - onBoard.begin();
         if (onBoard[static_cast<std::size_t>(largest)] > kMaxDartPixels && isDartSized(views)) {
@@ -483,10 +498,11 @@ std::optional<FoundDart> findDartIn(const std::vector<DartView> &views, std::str
     std::vector<std::vector<AxisLine>> allLines;
     for (std::size_t i = 0; i < views.size(); ++i) {
         const cv::Mat1b onBoard = views[i].change.mask & findBoardRegion(views[i].model, 0);
-        if (cv::countNonZero(onBoard) > kMaxDartPixels) {
+        if (toReferenceArea(cv::countNonZero(onBoard), views[i].model.pictureSize) > kMaxDartPixels) {
             return fail("too large for a dart in camera " + std::to_string(views[i].camera + 1));
         }
-        std::vector<AxisLine> found = findAxisLines(views[i].change.mask, random);
+        std::vector<AxisLine> found
+            = findAxisLines(views[i].change.mask, random, getPixelScale(views[i].model.pictureSize));
         for (AxisLine &line : found) {
             line.view = i;
         }

@@ -39,6 +39,11 @@ void AppLink::setProblemSource(ProblemSource source)
     mProblemSource = std::move(source);
 }
 
+void AppLink::setCommandHandler(CommandHandler handler)
+{
+    mCommandHandler = std::move(handler);
+}
+
 void AppLink::start()
 {
     mHeartbeatTimer.start();
@@ -95,6 +100,12 @@ void AppLink::onLineReceived(const QString &line)
     if (message && message->getType() == common::DeviceMessageType::Heartbeat && mSinceGreeting.isValid()
         && mSinceGreeting.hasExpired(kSameConnectionMs)) {
         greet();
+    }
+    if (message && message->getType() == common::DeviceMessageType::Calibrate) {
+        mLogger.info("The app asks to calibrate the cameras anew");
+        if (mCommandHandler) {
+            mCommandHandler(*message);
+        }
     }
 }
 

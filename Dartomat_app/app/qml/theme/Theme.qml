@@ -62,7 +62,9 @@ QtObject {
         GameController.GameType.Elimination,
         GameController.GameType.Highscore,
         GameController.GameType.Killer,
-        GameController.GameType.Splitscore
+        GameController.GameType.Splitscore,
+        GameController.GameType.Bobs27,
+        GameController.GameType.Checkout121
     ]
 
     function gameTypeName(type) {
@@ -75,6 +77,8 @@ QtObject {
         case GameController.GameType.Highscore: return qsTr("Highscore")
         case GameController.GameType.Killer: return qsTr("Killer")
         case GameController.GameType.Splitscore: return qsTr("Splitscore")
+        case GameController.GameType.Bobs27: return qsTr("Bob's 27")
+        case GameController.GameType.Checkout121: return qsTr("121 Checkout")
         }
         return ""
     }
@@ -98,6 +102,10 @@ QtObject {
             return qsTr("Everyone gets a number. Hit its double to become a killer, then hit the others' doubles to take their lives. Hitting your own double as a killer costs a life. The last one standing wins.")
         case GameController.GameType.Splitscore:
             return qsTr("Start with 40. Targets: 15, 16, any double, 17, 18, any treble, 19, 20, bull. Hits add their points; a turn without a hit halves your score.")
+        case GameController.GameType.Bobs27:
+            return qsTr("Training: doubles. Start with 27. Round 1 aims at D1, round 2 at D2 … then the bull. Each hit adds the double's points; a turn without a hit takes them away. At 0 or below you're out.")
+        case GameController.GameType.Checkout121:
+            return qsTr("Training: finishing. Check out 121 with 9 darts (3 turns), ending on a double. Made it: the next target is 122. Missed: one lower, but never below 121. The most checkouts win.")
         }
         return ""
     }
@@ -146,6 +154,9 @@ QtObject {
         case GameController.GameType.Highscore:
             options.rounds = 10
             break
+        case GameController.GameType.Checkout121:
+            options.rounds = 30
+            break
         case GameController.GameType.Elimination:
             options.targetScore = 301
             options.checkoutRule = GameController.CheckoutRule.StraightOut
@@ -188,6 +199,10 @@ QtObject {
             parts.push(qsTr("Elimination %1").arg(options.targetScore))
             if (options.checkoutRule !== GameController.CheckoutRule.StraightOut)
                 parts.push(checkoutRuleName(options.checkoutRule))
+            break
+        case GameController.GameType.Checkout121:
+            parts.push(gameTypeName(type))
+            parts.push(qsTr("%1 turns").arg(options.rounds > 0 ? options.rounds : 30))
             break
         case GameController.GameType.Killer:
             parts.push(qsTr("Killer"))

@@ -291,6 +291,11 @@ int main(int argc, char *argv[])
     if (!checking && !parser.isSet(noBluetoothOption)) {
         link = std::make_unique<AppLink>(std::make_unique<BlePeripheral>(boardName), makeCapabilities(), logger);
         link->setProblemSource([&detector] { return detector.getProblem(); });
+        link->setCommandHandler([&detector](const common::DeviceMessage &command) {
+            if (command.getType() == common::DeviceMessageType::Calibrate) {
+                detector.recalibrate();
+            }
+        });
     }
     detector.setMessageHandler([&link, &logger, &protocol](const common::DeviceMessage &message) {
         if (link) {

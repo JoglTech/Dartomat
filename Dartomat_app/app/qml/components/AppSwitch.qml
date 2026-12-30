@@ -7,6 +7,8 @@ import Dartomat
 Switch {
     id: control
 
+    property color textColor: Theme.colors.text
+
     indicator: Rectangle {
         x: control.leftPadding
         anchors.verticalCenter: parent.verticalCenter
@@ -30,7 +32,7 @@ Switch {
     contentItem: Label {
         leftPadding: control.indicator.width + control.spacing
         text: control.text
-        color: Theme.colors.text
+        color: control.textColor
         wrapMode: Text.WordWrap
         verticalAlignment: Text.AlignVCenter
     }

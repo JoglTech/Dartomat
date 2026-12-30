@@ -79,6 +79,7 @@ QString encodeOptions(const core::GameConfig &config)
         break;
     case core::GameType::Shanghai:
     case core::GameType::Highscore:
+    case core::GameType::Checkout121:
         json.insert(QStringLiteral("rounds"), config.rounds);
         break;
     case core::GameType::Elimination:
@@ -88,6 +89,7 @@ QString encodeOptions(const core::GameConfig &config)
         json.insert(QStringLiteral("lives"), config.lives);
         break;
     case core::GameType::Splitscore:
+    case core::GameType::Bobs27:
         break;
     }
     return QString::fromUtf8(QJsonDocument(json).toJson(QJsonDocument::Compact));

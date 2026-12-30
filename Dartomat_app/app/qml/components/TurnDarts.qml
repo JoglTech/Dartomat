@@ -122,8 +122,10 @@ Item {
             Layout.preferredWidth: 1
             radius: Theme.radius
             readonly property bool noted: root.bust || root.checkout || root.note !== ""
-            color: root.checkout ? Qt.darker(Theme.colors.success, 1.45)
-                : root.bust || root.note === "HALVED" ? Qt.darker(Theme.colors.warning, 1.6)
+            // A checkout in the 121 practice doesn't end the leg: only its note.
+            color: root.checkout || root.note === "CHECKOUT" ? Qt.darker(Theme.colors.success, 1.45)
+                : root.bust || root.note === "HALVED" || root.note === "OUT" || root.note === "MISSED"
+                    ? Qt.darker(Theme.colors.warning, 1.6)
                 : root.note !== "" ? Qt.darker(Theme.colors.primary, 1.5) : Theme.colors.surface
             border.width: root.turnComplete || root.checkout ? 2 : 1
             border.color: root.checkout ? Theme.colors.success

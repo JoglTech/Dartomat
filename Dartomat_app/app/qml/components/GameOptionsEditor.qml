@@ -169,8 +169,26 @@ GridLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: Theme.touchTarget
         from: 1
-        to: root.gameType === GameController.GameType.Shanghai ? 20 : 30
+        // Highscore: 33 rounds are the 99-dart scoring practice.
+        to: root.gameType === GameController.GameType.Shanghai ? 20 : 33
         value: root.options.rounds || (root.gameType === GameController.GameType.Shanghai ? 7 : 10)
+        onValueModified: root.set("rounds", value)
+    }
+
+    // --- 121 Checkout ------------------------------------------------------------
+    Label {
+        visible: root.gameType === GameController.GameType.Checkout121
+        text: qsTr("Turns (3 per try)")
+        color: Theme.colors.text
+    }
+    SpinBox {
+        visible: root.gameType === GameController.GameType.Checkout121
+        Layout.fillWidth: true
+        Layout.preferredHeight: Theme.touchTarget
+        from: 3
+        to: 99
+        stepSize: 3
+        value: root.options.rounds || 30
         onValueModified: root.set("rounds", value)
     }
 

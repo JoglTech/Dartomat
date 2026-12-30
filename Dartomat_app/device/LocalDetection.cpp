@@ -122,6 +122,37 @@ QList<LocalDetection::Camera> LocalDetection::findCameras()
     return cameras;
 }
 
+QString LocalDetection::describeCamera(const QString &id)
+{
+#ifdef __linux__
+    std::error_code error;
+    const std::filesystem::path device = std::filesystem::canonical(id.toStdString(), error);
+    if (!error) {
+        return QString::fromStdString(device.string());
+    }
+    // A /dev/v4l/by-path link of a USB port, e.g.
+    // ".../pci-0000:00:14.0-usb-0:2:1.0-video-index0": the port is what tells it.
+    const qsizetype usb = id.lastIndexOf(QStringLiteral("usb-"));
+    if (usb >= 0) {
+        QString port = id.mid(usb + 4);
+        port.remove(QStringLiteral("-video-index0"));
+        return QCoreApplication::translate("LocalDetection", "USB %1").arg(port);
+    }
+    return id;
+#else
+    bool isNumber = false;
+    const int number = id.toInt(&isNumber);
+    return isNumber ? QString::number(number + 1) : id; // the list's "Camera 2 (1920×1080)"
+#endif
+}
+
+void LocalDetection::recalibrate()
+{
+    if (mDetector) {
+        mDetector->recalibrate();
+    }
+}
+
 void LocalDetection::startScan()
 {
     // Asynchronous like a real scan, so callers see the same signal order.
@@ -201,7 +232,9 @@ void LocalDetection::start()
     } else {
         detection::DetectorConfig config;
         for (const QString &id : std::as_const(mCameraIds)) {
-            config.cameras.push_back({ "cam" + std::to_string(config.cameras.size() + 1), id.toStdString(), true });
+            // Named as in the settings' list: "cam1" for the first chosen
+            // camera read like the computer's first one (its own front camera).
+            config.cameras.push_back({ describeCamera(id).toStdString(), id.toStdString(), true });
         }
         logger->info("Using " + std::to_string(config.cameras.size()) + " cameras");
         cameras = detection::createLiveCameras(config, *logger);
@@ -272,9 +305,15 @@ bool LocalDetection::isConnected() const
     return mConnected;
 }
 
-bool LocalDetection::sendData(const QByteArray &)
+bool LocalDetection::sendData(const QByteArray &data)
 {
-    // The detection needs nothing from the app (the heartbeat is ignored).
+    // Like the Pi: CALIBRATE is acted on, the heartbeat ignored.
+    for (const QByteArray &line : data.split('\n')) {
+        const auto message = mProtocol.decode(line.trimmed().toStdString());
+        if (message && message->getType() == common::DeviceMessageType::Calibrate) {
+            recalibrate();
+        }
+    }
     return mConnected;
 }
 

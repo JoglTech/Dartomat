@@ -60,6 +60,13 @@ public:
     // The cameras connected to this computer. Opens each one briefly on
     // macOS and Windows, so it takes a moment -- call it off the GUI thread.
     static QList<Camera> findCameras();
+    // How a chosen camera (Camera::id) is called in messages ("Camera ...
+    // not available"), matching the names of findCameras(): "/dev/video2",
+    // on Linux "USB 0:2:1.0" if it isn't plugged in; "2" for "Camera 2".
+    static QString describeCamera(const QString &id);
+
+    // Calibrates all cameras anew, if running.
+    void recalibrate();
 
     // DeviceTransport
     void startScan() override;

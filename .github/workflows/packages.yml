@@ -34,7 +34,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: C:\Qt
-          key: qt-windows-${{ env.QT_VERSION }}-msvc2022_64-bluetooth-v2
+          key: qt-windows-${{ env.QT_VERSION }}-msvc2022_64-bluetooth-sound
 
       - name: Install Qt
         if: steps.qt-cache.outputs.cache-hit != 'true'
@@ -42,7 +42,7 @@ jobs:
           # aqtinstall 3.3.0 doesn't know the folder layout Qt uses for
           # Windows since 6.11; the fix is only on its master so far.
           python -m pip install "git+https://github.com/miurahr/aqtinstall.git@4c75985"
-          python -m aqt install-qt windows desktop $env:QT_VERSION win64_msvc2022_64 -m qtconnectivity -O C:\Qt
+          python -m aqt install-qt windows desktop $env:QT_VERSION win64_msvc2022_64 -m qtconnectivity qtmultimedia qtspeech -O C:\Qt
 
       - name: Cache OpenCV
         uses: actions/cache@v6
@@ -74,14 +74,14 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/Qt
-          key: qt-macos-${{ env.QT_VERSION }}-bluetooth
+          key: qt-macos-${{ env.QT_VERSION }}-bluetooth-sound
 
       - name: Install Qt
         if: steps.qt-cache.outputs.cache-hit != 'true'
         run: |
           python3 -m venv "$RUNNER_TEMP/aqt"
           "$RUNNER_TEMP/aqt/bin/pip" install aqtinstall
-          "$RUNNER_TEMP/aqt/bin/aqt" install-qt mac desktop "$QT_VERSION" clang_64 -m qtconnectivity -O ~/Qt
+          "$RUNNER_TEMP/aqt/bin/aqt" install-qt mac desktop "$QT_VERSION" clang_64 -m qtconnectivity qtmultimedia qtspeech -O ~/Qt
 
       - name: Cache OpenCV
         uses: actions/cache@v6
@@ -114,7 +114,7 @@ jobs:
             git ca-certificates cmake g++ dpkg-dev file qt6-base-dev qt6-declarative-dev \
             qt6-declarative-dev-tools qt6-connectivity-dev libqt6sql6-sqlite qml6-module-qtquick \
             qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-templates \
-            qml6-module-qtqml-workerscript libopencv-dev
+            qml6-module-qtqml-workerscript libopencv-dev qt6-multimedia-dev qt6-speech-dev
 
       - uses: actions/checkout@v7
 
@@ -137,15 +137,15 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/Qt
-          key: qt-android-${{ env.QT_VERSION }}-arm64-bluetooth
+          key: qt-android-${{ env.QT_VERSION }}-arm64-bluetooth-sound
 
       - name: Install Qt
         if: steps.qt-cache.outputs.cache-hit != 'true'
         run: |
           python3 -m venv "$RUNNER_TEMP/aqt"
           "$RUNNER_TEMP/aqt/bin/pip" install aqtinstall
-          "$RUNNER_TEMP/aqt/bin/aqt" install-qt linux desktop "$QT_VERSION" linux_gcc_64 -m qtconnectivity -O ~/Qt
-          "$RUNNER_TEMP/aqt/bin/aqt" install-qt all_os android "$QT_VERSION" android_arm64_v8a -m qtconnectivity -O ~/Qt
+          "$RUNNER_TEMP/aqt/bin/aqt" install-qt linux desktop "$QT_VERSION" linux_gcc_64 -m qtconnectivity qtmultimedia qtspeech -O ~/Qt
+          "$RUNNER_TEMP/aqt/bin/aqt" install-qt all_os android "$QT_VERSION" android_arm64_v8a -m qtconnectivity qtmultimedia qtspeech -O ~/Qt
 
       - name: Install the Android NDK and Ninja
         run: |

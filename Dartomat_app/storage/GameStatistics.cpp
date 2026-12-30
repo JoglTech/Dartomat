@@ -1,6 +1,7 @@
 #include "storage/GameStatistics.h"
 
 #include <algorithm>
+#include <array>
 #include <memory>
 
 #include "core/game/Games.h"
@@ -207,6 +208,24 @@ int replayDarts(const Replay &replay)
     return darts;
 }
 
+// The double most often used to win an X01 leg.
+StatValue favouriteDouble(const std::vector<RecordedThrow> &throws)
+{
+    std::array<int, 26> counts {};
+    for (const RecordedThrow &recorded : throws) {
+        if (!recorded.isSuccessfulCheckout) {
+            continue;
+        }
+        const int number = recorded.ring == Ring::InnerBull ? 25 : recorded.sector;
+        if (number >= 1 && number <= 25) {
+            ++counts[static_cast<std::size_t>(number)];
+        }
+    }
+    const auto most = std::max_element(counts.begin(), counts.end());
+    return makeValue("Favourite double", static_cast<double>(most - counts.begin()), StatValue::Format::Double,
+                     *most > 0);
+}
+
 void addX01(const Replay &replay, const std::vector<RecordedThrow> &throws, std::vector<StatValue> &values)
 {
     using F = StatValue::Format;
@@ -236,6 +255,7 @@ void addX01(const Replay &replay, const std::vector<RecordedThrow> &throws, std:
     values.push_back(ratio("First 9 average", firstNinePoints, firstNineDarts, 3.0, F::Decimal));
     values.push_back(ratio("Checkout rate", hits, attempts, 100.0, F::Percent));
     values.push_back(best("Highest checkout", checkouts, true));
+    values.push_back(favouriteDouble(throws));
     values.push_back(best("Best leg (darts)", wonLegDarts(replay), false));
     values.push_back(makeValue("180s", countTurns(replay, 180, 180), F::Count));
     values.push_back(makeValue("140+", countTurns(replay, 140, 179), F::Count));
@@ -382,6 +402,69 @@ void addSplitscore(const Replay &replay, std::vector<StatValue> &values)
     values.push_back(makeValue("Times halved", halved, F::Count));
 }
 
+void addBobs27(const Replay &replay, std::vector<StatValue> &values)
+{
+    using F = StatValue::Format;
+    int hits = 0;
+    for (const TurnRecord &turn : replay.turns) {
+        const int round = std::min(turn.round, core::Bobs27Game::kRounds);
+        for (const Dart &dart : turn.darts) {
+            hits += core::Bobs27Game::isOnTarget(round, dart) ? 1 : 0;
+        }
+    }
+    const std::vector<int> scores = finalScores(replay);
+    int scoreSum = 0;
+    int survived = 0;
+    for (const int score : scores) {
+        scoreSum += score;
+        survived += score > 0 ? 1 : 0;
+    }
+    values.push_back(ratio("Doubles hit", hits, replayDarts(replay), 100.0, F::Percent));
+    values.push_back(best("Best score", scores, true));
+    values.push_back(ratio("Average score", scoreSum, static_cast<double>(scores.size()), 1.0, F::Decimal));
+    values.push_back(makeValue("Games finished", survived, F::Count));
+}
+
+void addCheckout121(const Replay &replay, std::vector<StatValue> &values)
+{
+    using F = StatValue::Format;
+    // The tries, followed through the turns as the game does.
+    int target = core::Checkout121Game::kStartTarget;
+    int visit = 0;
+    int checkouts = 0;
+    int missed = 0;
+    std::vector<int> checkedOut;
+    for (const TurnRecord &turn : replay.turns) {
+        if (turn.legTurn == 1) {
+            target = core::Checkout121Game::kStartTarget;
+            visit = 0;
+        }
+        ++visit;
+        int before = turn.scoreBefore;
+        bool success = false;
+        for (std::size_t i = 0; i < turn.darts.size(); ++i) {
+            if (turn.darts[i].isDouble() && before == turn.darts[i].getPoints()) {
+                success = true;
+                break;
+            }
+            before = turn.scoreAfterDart[i];
+        }
+        if (success) {
+            ++checkouts;
+            checkedOut.push_back(target);
+            ++target;
+            visit = 0;
+        } else if (visit >= core::Checkout121Game::kVisitsPerTry) {
+            ++missed;
+            target = std::max(core::Checkout121Game::kStartTarget, target - 1);
+            visit = 0;
+        }
+    }
+    values.push_back(ratio("Success rate", checkouts, checkouts + missed, 100.0, F::Percent));
+    values.push_back(makeValue("Checkouts", checkouts, F::Count));
+    values.push_back(best("Highest checkout", checkedOut, true));
+}
+
 } // namespace
 
 GameTypeStatistics computeGameTypeStatistics(GameType type, int playerId, const std::vector<GameResult> &games)
@@ -437,8 +520,58 @@ GameTypeStatistics computeGameTypeStatistics(GameType type, int playerId, const 
     case GameType::Splitscore:
         addSplitscore(replay, stats.values);
         break;
+    case GameType::Bobs27:
+        addBobs27(replay, stats.values);
+        break;
+    case GameType::Checkout121:
+        addCheckout121(replay, stats.values);
+        break;
     }
     return stats;
+}
+
+Trend computeTrend(GameType type, int playerId, const std::vector<GameResult> &games)
+{
+    Trend trend;
+    for (const GameResult &game : games) {
+        if (game.config.type != type) {
+            continue;
+        }
+        const GameTypeStatistics stats = computeGameTypeStatistics(type, playerId, { game });
+        if (stats.values.empty()) {
+            continue;
+        }
+        const StatValue &first = stats.values.front();
+        trend.label = first.label;
+        trend.format = first.format;
+        if (first.available) {
+            trend.points.push_back(TrendPoint { game.id, game.playedAt, first.value });
+        }
+    }
+    return trend;
+}
+
+std::vector<int> countHitsByNumber(GameType type, int playerId, const std::vector<GameResult> &games)
+{
+    std::vector<int> counts(22, 0);
+    for (const GameResult &game : games) {
+        if (game.config.type != type) {
+            continue;
+        }
+        for (const RecordedThrow &recorded : game.throws) {
+            if (recorded.playerId != playerId) {
+                continue;
+            }
+            if (recorded.ring == Ring::Miss) {
+                ++counts[21];
+            } else if (recorded.ring == Ring::OuterBull || recorded.ring == Ring::InnerBull) {
+                ++counts[20];
+            } else if (recorded.sector >= 1 && recorded.sector <= 20) {
+                ++counts[static_cast<std::size_t>(recorded.sector - 1)];
+            }
+        }
+    }
+    return counts;
 }
 
 } // namespace dartomat::storage

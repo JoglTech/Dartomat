@@ -160,6 +160,21 @@ void testUnnoticedReconnect()
     expect(link.peripheral->takeLines().size() == 1, "an app that starts over is greeted again");
 }
 
+void testCalibrateCommand()
+{
+    Link link;
+    int calibrations = 0;
+    link.link.setCommandHandler([&calibrations](const common::DeviceMessage &command) {
+        calibrations += command.getType() == common::DeviceMessageType::Calibrate ? 1 : 0;
+    });
+    link.link.start();
+    link.peripheral->connectApp();
+    emit link.peripheral->lineReceived(QStringLiteral("HEARTBEAT"));
+    expect(calibrations == 0, "a heartbeat is no command");
+    emit link.peripheral->lineReceived(QStringLiteral("CALIBRATE"));
+    expect(calibrations == 1, "the app's calibrate button reaches the detection");
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -170,5 +185,6 @@ int main(int argc, char *argv[])
     testHeartbeat();
     testReminder();
     testUnnoticedReconnect();
+    testCalibrateCommand();
     return reportResult();
 }

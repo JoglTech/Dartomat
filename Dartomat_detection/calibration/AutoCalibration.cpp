@@ -11,10 +11,11 @@ namespace {
 
 // Somebody may be standing in front of the board.
 constexpr int kMaxChecks = 8;
-// Two calibrations of the same view differ by up to 1 pixel.
+// Two calibrations of the same view differ by up to 1 pixel (of 1280x720).
 constexpr double kMovedPixels = 2.5;
 
-// How far apart the models see the board's edge at most, in pixels.
+// How far apart the models see the board's edge at most, in pixels of a
+// 1280x720 picture (see getPixelScale()).
 double findShift(const CameraModel &first, const CameraModel &second)
 {
     double shift = 0;
@@ -22,7 +23,7 @@ double findShift(const CameraModel &first, const CameraModel &second)
         const common::BoardPosition position = common::boardPositionAt(common::kDoubleOuterRadius, angle);
         shift = std::max(shift, cv::norm(first.project(position) - second.project(position)));
     }
-    return shift;
+    return shift / getPixelScale(first.pictureSize);
 }
 
 } // namespace

@@ -10,10 +10,11 @@
 # Needs:
 #   - Visual Studio 2022 or later with "Desktop development with C++"
 #     (brings CMake too)
-#   - Qt 6.11.1 for MSVC 2022 64-bit with the Qt Bluetooth module, by default
+#   - Qt 6.11.1 for MSVC 2022 64-bit with the Qt Bluetooth, Multimedia and
+#     TextToSpeech modules (the last two for sound; optional), by default
 #     in C:\Qt\6.11.1\msvc2022_64 -- from the Qt Online Installer, or:
 #       pip install aqtinstall
-#       aqt install-qt windows desktop 6.11.1 win64_msvc2022_64 -m qtconnectivity -O C:\Qt
+#       aqt install-qt windows desktop 6.11.1 win64_msvc2022_64 -m qtconnectivity qtmultimedia qtspeech -O C:\Qt
 #   - optional: Inno Setup 6 (https://jrsoftware.org/isinfo.php) for the
 #     installer
 #

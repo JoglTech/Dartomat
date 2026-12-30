@@ -21,6 +21,10 @@ std::unique_ptr<Game> createGame(GameType type)
         return std::make_unique<KillerGame>();
     case GameType::Splitscore:
         return std::make_unique<SplitscoreGame>();
+    case GameType::Bobs27:
+        return std::make_unique<Bobs27Game>();
+    case GameType::Checkout121:
+        return std::make_unique<Checkout121Game>();
     }
     return std::make_unique<X01Game>();
 }
@@ -44,13 +48,17 @@ std::string gameName(GameType type)
         return "Killer";
     case GameType::Splitscore:
         return "Splitscore";
+    case GameType::Bobs27:
+        return "Bob's 27";
+    case GameType::Checkout121:
+        return "121 Checkout";
     }
     return {};
 }
 
 bool isValidGameType(int value)
 {
-    return value >= static_cast<int>(GameType::X01) && value <= static_cast<int>(GameType::Splitscore);
+    return value >= static_cast<int>(GameType::X01) && value <= static_cast<int>(GameType::Checkout121);
 }
 
 int segmentMultiplier(const Dart &dart)

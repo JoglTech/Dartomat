@@ -5,6 +5,7 @@
 #include <cmath>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <optional>
 
@@ -26,6 +27,10 @@ namespace {
 constexpr std::size_t kCameras = 3;
 using JpegSet = std::array<std::vector<unsigned char>, kCameras>;
 
+// The test pictures are 1280x720. Other cameras give larger or smaller ones:
+// the pictures are then resized by this factor.
+double gPictureScale = 1;
+
 JpegSet load(const std::string &name)
 {
     JpegSet set;
@@ -33,25 +38,33 @@ JpegSet load(const std::string &name)
         std::ifstream file(TEST_DATA_DIR "/darts/" + name + "-cam" + std::to_string(i + 1) + ".jpg", std::ios::binary);
         set[i].assign(std::istreambuf_iterator<char>(file), {});
         expect(!set[i].empty(), "test picture " + name + " can be read");
+        if (gPictureScale != 1 && !set[i].empty()) {
+            cv::Mat picture = decodeFrame({ set[i], {} });
+            cv::resize(picture, picture, {}, gPictureScale, gPictureScale,
+                       gPictureScale < 1 ? cv::INTER_AREA : cv::INTER_LINEAR);
+            cv::imencode(".jpg", picture, set[i], { cv::IMWRITE_JPEG_QUALITY, 95 });
+        }
     }
     return set;
 }
 
 const std::array<std::optional<CameraModel>, kCameras> &getModels()
 {
-    static const auto models = [] {
+    static std::map<double, std::array<std::optional<CameraModel>, kCameras>> models;
+    if (!models.contains(gPictureScale)) {
         std::array<std::optional<CameraModel>, kCameras> result;
         const JpegSet empty = load("empty");
         for (std::size_t i = 0; i < kCameras; ++i) {
             const auto calibration = calibrateCamera(decodeFrame({ empty[i], {} })).calibration;
-            expect(calibration.has_value(), "test cameras can be calibrated");
+            expect(calibration.has_value(),
+                   "test cameras can be calibrated (pictures scaled by " + std::to_string(gPictureScale) + ")");
             if (calibration) {
                 result[i] = calibration->model;
             }
         }
-        return result;
-    }();
-    return models;
+        models[gPictureScale] = result;
+    }
+    return models.at(gPictureScale);
 }
 
 JpegSet change(const JpegSet &pictures, const std::function<void(cv::Mat &, std::size_t)> &edit)
@@ -75,7 +88,7 @@ JpegSet addSpots(const std::string &name)
 {
     return change(load(name), [](cv::Mat &picture, std::size_t camera) {
         const common::BoardPosition position = common::boardPositionAt(130, 45.0 + 120.0 * static_cast<double>(camera));
-        cv::circle(picture, getModels()[camera]->project(position), 25, cv::Scalar(200, 60, 200), cv::FILLED);
+        cv::circle(picture, getModels()[camera]->project(position), cvRound(25 * gPictureScale), cv::Scalar(200, 60, 200), cv::FILLED);
     });
 }
 
@@ -91,7 +104,7 @@ JpegSet withoutDart(const std::string &name, const std::string &dart, const std:
         cv::absdiff(decodeFrame({ withIt[camera], {} }), decodeFrame({ withoutIt[camera], {} }), difference);
         cv::cvtColor(difference, difference, cv::COLOR_BGR2GRAY);
         cv::Mat mask = difference > 30;
-        cv::dilate(mask, mask, cv::Mat(), cv::Point(-1, -1), 3);
+        cv::dilate(mask, mask, cv::Mat(), cv::Point(-1, -1), std::max(1, cvRound(3 * gPictureScale)));
         decodeFrame({ empty[camera], {} }).copyTo(picture, mask);
     });
 }
@@ -199,8 +212,11 @@ void testTwoRounds()
     expectEvents(scene.show("empty"), "", "an empty board");
     expectEvents(scene.show("d17"), "HIT 17 DOUBLE; ", "first dart");
     expect(!scene.getEvents().empty() && scene.getEvents()[0].dart.cameras == 3
-               && scene.getEvents()[0].dart.disagreement < 1,
-           "all cameras agree");
+               // Resized pictures are less sharp than a camera's own.
+               && scene.getEvents()[0].dart.disagreement < (gPictureScale == 1 ? 1 : 1.5),
+           "all cameras agree" + (scene.getEvents().empty() ? std::string() : " ("
+               + std::to_string(scene.getEvents()[0].dart.cameras) + " cameras, "
+               + std::to_string(scene.getEvents()[0].dart.disagreement) + " mm)"));
     expectEvents(scene.show("d17-bull"), "HIT 25 OUTER_BULL; ", "second dart");
     expectEvents(scene.show("d17-bull-bullseye"), "HIT 25 INNER_BULL; ", "third dart, right beside the second");
     expectEvents(scene.show("d17-bull-bullseye", 5000), "", "nothing happens");
@@ -286,8 +302,46 @@ JpegSet withMark(const std::string &name)
 {
     return change(load(name), [](cv::Mat &picture, std::size_t camera) {
         const common::BoardPosition position = common::boardPositionAt(185, 100.0 + 120.0 * static_cast<double>(camera));
-        cv::circle(picture, getModels()[camera]->project(position), 9, cv::Scalar(40, 40, 40), cv::FILLED);
+        cv::circle(picture, getModels()[camera]->project(position), cvRound(9 * gPictureScale), cv::Scalar(40, 40, 40), cv::FILLED);
     });
+}
+
+
+
+// Something on the board that stays changed after pulling, a spot of about
+// 800 pixels (a bit of a flight, the number ring moved, a shadow).
+JpegSet withStain(const std::string &name)
+{
+    return change(load(name), [](cv::Mat &picture, std::size_t camera) {
+        const common::BoardPosition position = common::boardPositionAt(130, 200.0);
+        cv::circle(picture, getModels()[camera]->project(position), cvRound(16 * gPictureScale), cv::Scalar(60, 120, 200), cv::FILLED);
+    });
+}
+
+// From the live test on 2026-12-29: darts were recognized, but no takeout came
+// any more. Three darts pulled together count as two, so one seemed left, and
+// the board, changed a little elsewhere, never looked empty again.
+void testStainAfterPulling()
+{
+    Scene scene;
+    scene.show("empty");
+    scene.show("d6");
+    scene.show("d6-s8");
+    scene.show("d6-s8-d20");
+    expectEvents(scene.show(withStain("empty"), 12000), "several removed; TAKEOUT; ",
+                 "all darts pulled together, the board stays a little changed: a takeout after a pause");
+    expectEvents(scene.show(withStain("d17")), "HIT 17 DOUBLE; ", "the next turn starts normally");
+    expectEvents(scene.show(withStain("empty")), "TAKEOUT; ", "and the board as it looks now is the empty one");
+
+    Scene oneLeft;
+    oneLeft.show("empty");
+    oneLeft.show("d6");
+    oneLeft.show("d6-s8");
+    oneLeft.show("d6-s8-d20");
+    expectEvents(oneLeft.show(withStain("d6"), 12000), "several removed; ",
+                 "with a dart of the turn left in, though: no takeout, however long");
+    expectEvents(oneLeft.show(withStain("empty"), 3000), "removed HIT 6 DOUBLE; TAKEOUT; ",
+                 "until it is pulled too (after the pause)");
 }
 
 void testAlmostEmpty()
@@ -433,7 +487,7 @@ JpegSet addEdgeSpots(const std::string &name)
     return change(load(name), [](cv::Mat &picture, std::size_t camera) {
         // Measured: 65-92 pixels on the board, about 800 in all.
         const common::BoardPosition position = common::boardPositionAt(218, 30.0 + 120.0 * static_cast<double>(camera));
-        cv::circle(picture, getModels()[camera]->project(position), 15, cv::Scalar(200, 60, 200), cv::FILLED);
+        cv::circle(picture, getModels()[camera]->project(position), cvRound(15 * gPictureScale), cv::Scalar(200, 60, 200), cv::FILLED);
     });
 }
 
@@ -672,6 +726,24 @@ void testDetector(bool startInTheDark)
 } // namespace
 
 // The parts can run at the same time; without a name all of them run.
+// Cameras with other resolutions (960x540, 1920x1080, 2560x1440): the
+// same scenes, the same results.
+void testOtherResolutions()
+{
+    for (const double scale : { 0.75, 1.5, 2.0 }) {
+        gPictureScale = scale;
+        testTwoRounds();
+        testTwoCameras();
+        testAllPulledAtOnce();
+        // At 960x540 the other two cameras see too little of a dart at the
+        // very edge (it is then reported as not recognized).
+        if (scale >= 1) {
+            testDartCloseToACamera();
+        }
+    }
+    gPictureScale = 1;
+}
+
 int main(int argc, char *argv[])
 {
     const std::string part = argc > 1 ? argv[1] : "";
@@ -686,6 +758,7 @@ int main(int argc, char *argv[])
         testSeveralRemoved();
         testNoFalseTakeout();
         testAllPulledAtOnce();
+        testStainAfterPulling();
         testAlmostEmpty();
     }
     if (part.empty() || part == "light") {
@@ -701,6 +774,9 @@ int main(int argc, char *argv[])
         testDartAtTheWire();
         testDartCloseToACamera();
         testDiagnostics();
+    }
+    if (part.empty() || part == "resolutions") {
+        testOtherResolutions();
     }
     if (part.empty() || part == "detector") {
         testDetector(false);

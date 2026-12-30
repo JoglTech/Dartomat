@@ -20,7 +20,10 @@ enum class DeviceMessageType
     // Something keeps the device from detecting darts, until Ready.
     Problem,
     // No problem (any more).
-    Ready
+    Ready,
+    // From the app to the device: calibrate the cameras anew and start the
+    // detection afresh (the calibrate button in the game).
+    Calibrate
 };
 
 // A decoded message to/from the physical dart-scoring device. Only the
@@ -42,6 +45,7 @@ public:
     static DeviceMessage takeout();
     static DeviceMessage problem(int code, std::string message);
     static DeviceMessage ready();
+    static DeviceMessage calibrate();
 
     DeviceMessageType getType() const;
 

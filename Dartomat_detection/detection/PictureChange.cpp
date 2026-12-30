@@ -99,6 +99,12 @@ cv::Mat matchBrightness(const cv::Mat &picture, const cv::Mat &target, const cv:
     return matched;
 }
 
+int toReferenceArea(int pixels, const cv::Size &pictureSize)
+{
+    const double scale = getPixelScale(pictureSize);
+    return cvRound(pixels / (scale * scale));
+}
+
 PictureChange comparePictures(const cv::Mat &before, const cv::Mat &after, const cv::Mat1b &region)
 {
     // Relative to the brightness, so that dark pictures work as well.

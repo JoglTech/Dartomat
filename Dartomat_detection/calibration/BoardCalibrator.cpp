@@ -27,7 +27,7 @@ constexpr double kMinRingShare = 0.2; // the wires alone match boards of any siz
 // all around the board and not just e.g. from one half of it.
 constexpr int kMinVisibleSectors = 16;
 constexpr std::size_t kMinEdgesPerSector = 8; // of 42
-constexpr double kMaxErrorPixels = 1.5;
+constexpr double kMaxErrorPixels = 1.5; // of 1280x720, like all pixels here
 constexpr double kMinNumberCertainty = 0.015;
 
 constexpr double kGoodEdgeError = 2; // pixels
@@ -228,7 +228,7 @@ EdgeCount countGoodEdges(const EdgeSearch &search, const FittedModel &model)
 {
     EdgeCount count;
     for (const FoundEdge &edge : search.found) {
-        if (std::abs(model.getError(edge.observation)) < kGoodEdgeError) {
+        if (std::abs(model.getError(edge.observation)) < kGoodEdgeError * getPixelScale(model.camera.pictureSize)) {
             ++(edge.observation.kind == EdgeKind::Ring ? count.rings : count.wires);
             ++count.perSector[static_cast<std::size_t>(edge.sector)];
         }
@@ -367,7 +367,8 @@ CalibrationResult findCalibration(const cv::Mat &picture)
     calibration.errorPixels = medianOf(pixels);
     calibration.errorMillimetres = medianOf(millimetres);
     if (calibration.visibleShare < kMinVisibleShare || ringShare < kMinRingShare
-        || good.getVisibleSectors() < kMinVisibleSectors || calibration.errorPixels > kMaxErrorPixels) {
+        || good.getVisibleSectors() < kMinVisibleSectors
+        || calibration.errorPixels > kMaxErrorPixels * getPixelScale(picture.size())) {
         return { std::nullopt, "the board can't be seen clearly enough" };
     }
 

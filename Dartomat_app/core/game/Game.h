@@ -136,6 +136,8 @@ public:
     virtual int getRoundLimit() const;
     // A remark on the current turn: "BUST", "HALVED", "SHANGHAI!"...
     const std::string &getTurnNote() const;
+    // The current player's score when their turn began.
+    int getTurnStartScore() const;
 
 protected:
     // Sets up the per-leg state (scores etc.) at the start of every leg.
@@ -157,8 +159,6 @@ protected:
     Player &player(int index);
     int playerCount() const;
     int currentPlayer() const;
-    // The current player's score when their turn began.
-    int getTurnStartScore() const;
     // No player throws after this turn in the current round.
     bool isLastTurnOfRound() const;
     // The current turn was the last one of the leg's final round.

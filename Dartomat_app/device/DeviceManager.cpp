@@ -111,6 +111,14 @@ QString DeviceManager::deviceIdOf(const QBluetoothDeviceInfo &device)
     return device.address().toString();
 }
 
+bool DeviceManager::sendMessage(const common::DeviceMessage &message)
+{
+    if (!mActiveTransport || mState != DeviceConnectionState::Connected) {
+        return false;
+    }
+    return mActiveTransport->sendData(QByteArray::fromStdString(mProtocol.encode(message)) + '\n');
+}
+
 void DeviceManager::onTransportConnected(DeviceTransport *transport)
 {
     if (transport != mActiveTransport) {
@@ -217,6 +225,10 @@ void DeviceManager::handleLine(const std::string &line)
 
     case common::DeviceMessageType::Ready:
         emit deviceReady();
+        break;
+
+    case common::DeviceMessageType::Calibrate:
+        // Goes from the app to the device only.
         break;
     }
 }

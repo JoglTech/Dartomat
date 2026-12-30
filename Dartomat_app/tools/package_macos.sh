@@ -24,7 +24,9 @@
 #
 # Needs the official Qt for macOS with the Bluetooth module (default
 # ~/Qt/6.11.1/macos, else set QT_MACOS) -- not Homebrew's, whose libraries
-# are for Apple Silicon only and pull in more Homebrew libraries.
+# are for Apple Silicon only and pull in more Homebrew libraries. With the
+# Multimedia and TextToSpeech modules too, the app has sound and the caller:
+#   aqt install-qt mac desktop 6.11.1 clang_64 -m qtconnectivity qtmultimedia qtspeech -O ~/Qt
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"

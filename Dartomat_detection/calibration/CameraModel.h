@@ -24,6 +24,11 @@ inline constexpr std::array<double, 6> kNominalWireRadii {
     common::kTrebleOuterRadius, common::kDoubleInnerRadius, common::kDoubleOuterRadius
 };
 
+// The sizes in pixels that calibration and detection work with were
+// measured in pictures of 1280x720. Other cameras see the board in more or
+// fewer pixels: lengths grow with this factor, areas with its square.
+double getPixelScale(const cv::Size &pictureSize);
+
 // Where a camera is and how it sees the board: a pinhole camera with the
 // usual lens distortion.
 struct CameraModel

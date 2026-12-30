@@ -63,8 +63,14 @@ class DeviceController : public QObject
 
     // All-in-one mode: the app can run the detection with cameras on this
     // computer (built with DARTOMAT_WITH_LOCAL_DETECTION). The cameras
-    // found by findLocalCameras(), each a map { id, name }; the ones to use
-    // are SettingsController.localCameraIds.
+    // found by findLocalCameras(), each a map { id, name, missing }; the ones
+    // to use are SettingsController.localCameraIds. After a search, chosen
+    // cameras that weren't found are listed too (missing: true), so they can
+    // be unticked -- otherwise they are used without being shown.
+    // canRecalibrate: connected to cameras that can be told to calibrate
+    // anew (recalibrateCameras()) -- the Pi or the ones on this computer,
+    // not the simulator.
+    Q_PROPERTY(bool canRecalibrate READ canRecalibrate NOTIFY connectionStateChanged)
     Q_PROPERTY(bool localDetectionSupported READ isLocalDetectionSupported CONSTANT)
     Q_PROPERTY(QVariantList localCameras READ getLocalCameras NOTIFY localCamerasChanged)
     Q_PROPERTY(bool findingLocalCameras READ isFindingLocalCameras NOTIFY localCamerasChanged)
@@ -98,6 +104,7 @@ public:
     bool isLocalDetectionSupported() const;
     QVariantList getLocalCameras() const;
     bool isFindingLocalCameras() const;
+    bool canRecalibrate() const;
 
     // Call once after construction (main.cpp does): starts a scan if
     // auto-connect is on and a previous device is remembered.
@@ -118,6 +125,10 @@ public:
     // Looks for cameras on this computer in the background; fills
     // localCameras. On macOS and Windows it opens each one briefly.
     Q_INVOKABLE void findLocalCameras();
+    // Forgets the cameras' calibration and makes a new one; the detection
+    // starts afresh too (what the board looks like then is the empty board).
+    // A Pi needs a detection that knows CALIBRATE (from 2026-12-30).
+    Q_INVOKABLE void recalibrateCameras();
 
 signals:
     void connectionStateChanged();
@@ -171,6 +182,7 @@ private:
     QString mLastError;
     QString mBoardProblem;
     QVariantList mLocalCameras;
+    bool mLocalCamerasSearched = false;
     bool mFindingLocalCameras;
 
     static DeviceController *sInstance;

@@ -24,7 +24,7 @@ build="$root/build-linux"
 needed=(cmake g++ dpkg-dev qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools
         qt6-connectivity-dev libqt6sql6-sqlite qml6-module-qtquick qml6-module-qtquick-controls
         qml6-module-qtquick-layouts qml6-module-qtquick-templates qml6-module-qtqml-workerscript
-        libopencv-dev)
+        libopencv-dev qt6-multimedia-dev qt6-speech-dev)
 missing=()
 for package in "${needed[@]}"; do
     if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q "install ok installed"; then

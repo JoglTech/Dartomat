@@ -91,6 +91,20 @@ Page {
             compact: !root.wide
             onClicked: root.settingsClicked()
         }
+        // Calibrate the cameras anew, e.g. after one was bumped; also gets the
+        // detection out of a state it doesn't find out of alone.
+        AppButton {
+            visible: DeviceController.canRecalibrate
+            kind: AppButton.Flat
+            text: root.wide ? qsTr("⟲ Calibrate") : "⟲"
+            Accessible.name: qsTr("Calibrate cameras")
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("Calibrate the cameras anew")
+            onClicked: {
+                DeviceController.recalibrateCameras()
+                toast.show(qsTr("Calibrating cameras – keep the board clear"), Qt.darker(Theme.colors.textMuted, 1.6))
+            }
+        }
         AppButton {
             kind: AppButton.Flat
             text: "⋯"

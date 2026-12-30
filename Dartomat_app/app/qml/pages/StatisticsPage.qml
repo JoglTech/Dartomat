@@ -234,6 +234,25 @@ Page {
                                 columns: statsCard.columns
                                 values: gameBlock.modelData.values
                             }
+                            // Side by side when there is room.
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: statsCard.columns >= 4 ? 2 : 1
+                                columnSpacing: Theme.padding * 2
+                                rowSpacing: Theme.spacing
+                                TrendChart {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    values: gameBlock.modelData.trend
+                                    label: gameBlock.modelData.trendLabel
+                                    percent: gameBlock.modelData.trendPercent
+                                }
+                                HitsChart {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    counts: gameBlock.modelData.hits
+                                }
+                            }
                         }
                     }
                 }

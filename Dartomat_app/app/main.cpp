@@ -5,11 +5,14 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QStandardPaths>
+#include <QSysInfo>
 
 #include "app/controllers/DeviceController.h"
+#include "app/controllers/DiagnosticsController.h"
 #include "app/controllers/GameController.h"
 #include "app/controllers/PlayerController.h"
 #include "app/controllers/SettingsController.h"
+#include "app/controllers/SoundController.h"
 #include "app/controllers/StatisticsController.h"
 #include "app/controllers/TournamentController.h"
 #include "storage/Database.h"
@@ -61,6 +64,8 @@ int main(int argc, char *argv[])
     app::GameController gameController(&database);
     app::DeviceController deviceController(&settingsController);
     app::TournamentController tournamentController(&database, &gameController);
+    app::SoundController soundController(&gameController);
+    app::DiagnosticsController diagnosticsController(dataDir);
 
     app::SettingsController::setInstance(&settingsController);
     app::PlayerController::setInstance(&playerController);
@@ -68,6 +73,54 @@ int main(int argc, char *argv[])
     app::GameController::setInstance(&gameController);
     app::DeviceController::setInstance(&deviceController);
     app::TournamentController::setInstance(&tournamentController);
+    app::SoundController::setInstance(&soundController);
+    app::DiagnosticsController::setInstance(&diagnosticsController);
+
+    // What info.txt of a diagnostics export says about the app, the system
+    // and the board.
+    diagnosticsController.setInfoProvider([&] {
+        const auto yesNo = [](bool value) { return value ? QStringLiteral("yes") : QStringLiteral("no"); };
+        QString info;
+        info += QStringLiteral("App: Dartomat %1\n").arg(QCoreApplication::applicationVersion());
+        info += QStringLiteral("System: %1 (%2, %3)\n")
+                    .arg(QSysInfo::prettyProductName(), QSysInfo::kernelVersion(), QSysInfo::currentCpuArchitecture());
+        info += QStringLiteral("Qt: %1\n").arg(QString::fromLatin1(qVersion()));
+
+        const auto state = deviceController.getConnectionState();
+        info += QStringLiteral("\nBoard: %1\n")
+                    .arg(state == app::DeviceController::ConnectionState::Connected
+                             ? QStringLiteral("connected")
+                             : state == app::DeviceController::ConnectionState::Connecting ? QStringLiteral("connecting")
+                                                                                          : QStringLiteral("not connected"));
+        if (state == app::DeviceController::ConnectionState::Connected) {
+            info += QStringLiteral("Board name: %1\nBoard model: %2\nFirmware: %3\n")
+                        .arg(deviceController.getDeviceName(), deviceController.getBoardModel(),
+                             deviceController.getFirmwareVersion());
+        }
+        if (!deviceController.getBoardProblem().isEmpty()) {
+            info += QStringLiteral("Board problem: %1\n").arg(deviceController.getBoardProblem());
+        }
+        if (!deviceController.getLastError().isEmpty()) {
+            info += QStringLiteral("Last error: %1\n").arg(deviceController.getLastError());
+        }
+
+        info += QStringLiteral("\nCameras on this computer: %1\n")
+                    .arg(deviceController.isLocalDetectionSupported()
+                             ? yesNo(settingsController.getLocalDetectionEnabled())
+                             : QStringLiteral("not in this build"));
+        info += QStringLiteral("Chosen cameras: %1\n").arg(settingsController.getLocalCameraIds().join(QStringLiteral(", ")));
+        for (const QVariant &camera : deviceController.getLocalCameras()) {
+            const QVariantMap map = camera.toMap();
+            info += QStringLiteral("  %1: %2%3\n")
+                        .arg(map.value(QStringLiteral("id")).toString(), map.value(QStringLiteral("name")).toString(),
+                             map.value(QStringLiteral("missing")).toBool() ? QStringLiteral(" (not connected)")
+                                                                           : QString());
+        }
+
+        info += QStringLiteral("\nSound effects: %1, caller voice: %2\n")
+                    .arg(yesNo(soundController.isEffectsAvailable()), yesNo(soundController.isSpeechAvailable()));
+        return info;
+    });
 
     // Board hits go straight into the game -- no QML involvement.
     QObject::connect(&deviceController, &app::DeviceController::hitReceived,

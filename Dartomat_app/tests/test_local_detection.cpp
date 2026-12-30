@@ -184,6 +184,32 @@ void testReplayedDart()
     expect(f.manager.getConnectionState() == DeviceConnectionState::Disconnected, "disconnecting stops it");
 }
 
+
+// The calibrate button: the detection starts afresh, as after connecting --
+// whatever it thought about the board is forgotten (it could get stuck,
+// waiting for a takeout that never came). The dart in the board then is part
+// of the empty board, so pulling it is no takeout.
+void testRecalibrateStartsAfresh()
+{
+    QTemporaryDir temporary;
+    const std::filesystem::path folder = temporary.path().toStdString();
+    const std::filesystem::path recording = folder / "recording";
+    expect(makeRecording(recording, { "empty", "d17", "d17", "d17", "empty", "empty" }), "the recording is written");
+
+    Fixture f;
+    f.detection->setReplayFolder(QString::fromStdString(recording.string()));
+    f.manager.connectToDevice(LocalDetection::deviceInfo());
+    const int sceneMs = kSecondsPerScene * 1000;
+    expect(waitFor([&f] { return !f.hits.empty(); }, 3 * sceneMs), "the dart arrives");
+    expect(f.manager.sendMessage(common::DeviceMessage::calibrate()), "the calibrate command goes out");
+    // Until the recording's end.
+    waitFor([] { return false; }, 5 * sceneMs);
+    expect(f.hits.size() == 1, "nothing else is reported as a dart");
+    expect(f.takeouts == 0, "and pulling the dart that was in the board then is no takeout");
+    expect(f.transportErrors.empty(), "without errors");
+    f.manager.disconnectFromDevice();
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -193,6 +219,7 @@ int main(int argc, char *argv[])
     testFoundOnlyWithSomethingToRun();
     testMissingRecording();
     testReplayedDart();
+    testRecalibrateStartsAfresh();
 
     if (gFailures > 0) {
         std::cerr << gFailures << " test(s) failed.\n";

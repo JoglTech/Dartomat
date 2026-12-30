@@ -114,6 +114,10 @@ std::optional<DeviceMessage> DartomatProtocol::decode(const std::string &line) c
         return DeviceMessage::ready();
     }
 
+    if (command == "CALIBRATE") {
+        return DeviceMessage::calibrate();
+    }
+
     if (command == "ERROR" || command == "PROBLEM") {
         int code = 0;
         if (!(stream >> code)) {
@@ -179,6 +183,9 @@ std::string DartomatProtocol::encode(const DeviceMessage &message) const
 
     case DeviceMessageType::Ready:
         return "READY";
+
+    case DeviceMessageType::Calibrate:
+        return "CALIBRATE";
     }
 
     return "";

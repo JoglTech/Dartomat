@@ -253,6 +253,85 @@ protected:
     void onTurnComplete() override;
 };
 
+// --- Bob's 27 (training) --------------------------------------------------
+// Practice on the doubles, by Bob Anderson. Everybody starts with 27 points.
+// Round n aims at double n (D1 to D20), the 21st at the bull (double bull,
+// 50). Every dart on the target double adds its points; a turn without one
+// takes the double's points away. Whoever drops to 0 or below is out. After
+// the bull round (or once everybody is out) the highest score wins.
+struct Bobs27Rules
+{
+    bool hit = false; // the target was hit in this turn
+    std::vector<bool> out;
+};
+
+class Bobs27Game : public GameWithRules<Bobs27Rules>
+{
+public:
+    static constexpr int kStartScore = 27;
+    static constexpr int kRounds = 21;
+
+    GameType getType() const override;
+    std::string getPlayerDetail(int playerIndex) const override;
+    bool isPlayerOut(int playerIndex) const override;
+    std::string getTargetText() const override;
+    int getRoundLimit() const override;
+
+    // The points of round's target double (2..40, 50 for the bull).
+    static int targetPoints(int round);
+    static bool isOnTarget(int round, const Dart &dart);
+
+protected:
+    void onLegStart() override;
+    void onTurnStart() override;
+    ThrowOutcome applyDart(const Dart &dart) override;
+    void onTurnComplete() override;
+
+private:
+    void finishIfOver();
+};
+
+// --- 121 Checkout (training) ----------------------------------------------
+// Practice for finishing. Everybody starts with the target 121 and has 9
+// darts (3 turns) to check it out with a double (X01 rules: below 0, 1 left
+// or 0 without a double is a bust and voids that turn). Checked out: the
+// next target is one higher. Not within the 9 darts: one lower, but never
+// below 121. A score shows what is left of the current target. After the
+// rounds (turns, 30 by default) the most checkouts win, then the highest
+// target checked out.
+struct Checkout121Rules
+{
+    std::vector<int> target;
+    std::vector<int> visit; // turns of the current try so far (0-3)
+    std::vector<int> checkouts;
+    std::vector<int> bestTarget; // highest target checked out, 0 if none
+};
+
+class Checkout121Game : public GameWithRules<Checkout121Rules>
+{
+public:
+    static constexpr int kStartTarget = 121;
+    static constexpr int kVisitsPerTry = 3;
+
+    GameType getType() const override;
+    std::string getPlayerDetail(int playerIndex) const override;
+    std::string getTargetText() const override;
+    int getRoundLimit() const override;
+
+    int getTarget(int playerIndex) const;
+    int getCheckouts(int playerIndex) const;
+    int getBestTarget(int playerIndex) const;
+
+protected:
+    void onLegStart() override;
+    void onTurnStart() override;
+    ThrowOutcome applyDart(const Dart &dart) override;
+    void onTurnComplete() override;
+
+private:
+    int findWinner() const;
+};
+
 // --- Factory and names ----------------------------------------------------
 std::unique_ptr<Game> createGame(GameType type);
 std::string gameName(GameType type);

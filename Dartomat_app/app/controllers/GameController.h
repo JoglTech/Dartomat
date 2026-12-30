@@ -137,7 +137,9 @@ public:
         Elimination = static_cast<int>(core::GameType::Elimination),
         Highscore = static_cast<int>(core::GameType::Highscore),
         Killer = static_cast<int>(core::GameType::Killer),
-        Splitscore = static_cast<int>(core::GameType::Splitscore)
+        Splitscore = static_cast<int>(core::GameType::Splitscore),
+        Bobs27 = static_cast<int>(core::GameType::Bobs27),
+        Checkout121 = static_cast<int>(core::GameType::Checkout121)
     };
     Q_ENUM(GameType)
 
@@ -218,6 +220,8 @@ public:
     int getSetsToWinMatch() const;
     bool canUndo() const;
     bool isBullOffActive() const;
+    // X01: the points the current turn scored so far (0 after a bust).
+    int getTurnScore() const;
     QVariantList getBullOffPlayers() const;
     int getBullOffRound() const;
 
@@ -300,6 +304,11 @@ signals:
 
     void gameStarted(const QVariantList &playerIds);
     void throwRecorded(int playerIndex, int sector, int ring, int points);
+    // The same, but only for darts actually thrown: not for the misses
+    // that fill a turn up on "Next" (for the caller and sounds).
+    void dartThrown(int playerIndex, int sector, int ring, int points);
+    // The turn passed on and this player throws next.
+    void turnPassed(int playerIndex);
     void throwUndone();
     void invalidHit(int sector, int ring);
     // A valid hit arrived while the turn was already complete.
@@ -334,6 +343,7 @@ private:
     std::vector<storage::RecordedThrow> mMatchThrows;
     bool mMatchConfirmed;
     bool mBoardConnected;
+    bool mFillingTurn; // nextTurn() adds misses
 
     core::BullOff mBullOff;
     bool mBullOffActive;

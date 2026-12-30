@@ -15,6 +15,9 @@ namespace {
 using std::chrono::microseconds;
 using std::chrono::milliseconds;
 
+// All numbers of pixels here are those of a 1280x720 picture; other cameras
+// are measured as if they had that size (see getPixelScale()).
+
 // Movement is watched at a quarter of the size, which is quick to decode.
 constexpr int kReduction = 4;
 constexpr std::size_t kComparedPictures = 4; // compare with the one before the previous two
@@ -61,16 +64,17 @@ constexpr int kNewPixels = 500;
 // flickering. A camera reads the picture row by row, so the light can differ
 // between them: it is measured per band. A dart or a hand's edge covers only
 // a part of a band and stays visible.
-cv::Mat1b withoutFlicker(const cv::Mat1b &picture, const cv::Mat1b &target, const cv::Mat1b &region)
+// The scale is getPixelScale() of the camera.
+cv::Mat1b withoutFlicker(const cv::Mat1b &picture, const cv::Mat1b &target, const cv::Mat1b &region, double scale)
 {
-    constexpr int kBandHeight = 10;
-    constexpr std::size_t kMinPixels = 30;
+    const int bandHeight = std::max(1, cvRound(10 * scale));
+    const auto minPixels = static_cast<std::size_t>(std::max(1, cvRound(30 * scale * scale)));
     constexpr int kMinBrightness = 20;
     constexpr int kWashedOut = 250;
     cv::Mat1b result = picture.clone();
     std::vector<float> ratios;
-    for (int top = 0; top < picture.rows; top += kBandHeight) {
-        const int bottom = std::min(top + kBandHeight, picture.rows);
+    for (int top = 0; top < picture.rows; top += bandHeight) {
+        const int bottom = std::min(top + bandHeight, picture.rows);
         ratios.clear();
         for (int y = top; y < bottom; ++y) {
             for (int x = 0; x < picture.cols; ++x) {
@@ -81,7 +85,7 @@ cv::Mat1b withoutFlicker(const cv::Mat1b &picture, const cv::Mat1b &target, cons
                 }
             }
         }
-        if (ratios.size() < kMinPixels) {
+        if (ratios.size() < minPixels) {
             continue;
         }
         const auto middle = ratios.begin() + static_cast<std::ptrdiff_t>(ratios.size() / 2);
@@ -210,6 +214,7 @@ void BoardWatcher::reset()
     mCurrent.empty.resize(mCameras.size());
     mTrusted.reset();
     mPulling = false;
+    mPauseChecked.reset();
     mMoved = true;
     mNextEvaluation = microseconds(0);
     mNextRoutineCheck = microseconds(0);
@@ -236,9 +241,12 @@ void BoardWatcher::addFrame(std::size_t index, const Frame &frame)
         camera.lastMovement = frame.timestamp;
     } else {
         cv::Mat1b difference;
-        cv::absdiff(picture, withoutFlicker(camera.smallPictures.front(), picture, camera.smallDartSpace), difference);
+        const cv::Size size = camera.model->pictureSize;
+        cv::absdiff(picture,
+                    withoutFlicker(camera.smallPictures.front(), picture, camera.smallDartSpace, getPixelScale(size)),
+                    difference);
         const int moved = cv::countNonZero((difference > kMovedBrightness) & camera.smallDartSpace);
-        if (moved > kMovedPixels) {
+        if (toReferenceArea(moved, size) > kMovedPixels) {
             camera.movedPixels = moved;
             camera.lastMovement = frame.timestamp;
             camera.restingFrames.clear();
@@ -268,14 +276,24 @@ void BoardWatcher::addFrame(std::size_t index, const Frame &frame)
         evaluate(frame.timestamp);
     }
     // Pulling goes on however slowly, until the board is empty or the next
-    // dart arrives. But once all darts that were counted are out and nothing
-    // moves for a while, the board is taken as empty even if it doesn't look
-    // quite like before: a wire or the number ring moved while pulling, the
-    // light changed during the leg, or the empty board isn't known (all
-    // cameras calibrated anew). What it looks like now is the new empty board.
-    if (mPulling && mCurrent.occupied && !mMoved && frame.timestamp - getLastMovement() >= kPullingTime
-        && (mCurrent.dartCount == 0 || countKnown(mCurrent.empty) < 2)) {
-        takeOut(mCurrent, mCurrent.before);
+    // dart arrives. But once all darts are out and nothing moves for a while,
+    // the board is taken as empty even if it doesn't look quite like before:
+    // a wire or the number ring moved while pulling, a bit of a flight stayed
+    // on it, the light changed during the leg, or the empty board isn't known
+    // (all cameras calibrated anew). What it looks like now is the new empty
+    // board. "All out": as far as counted, or -- the count is off when darts
+    // were pulled together -- every dart of this turn looks gone, whatever
+    // else changed (that something staying changed made it wait forever).
+    if (mPulling && mCurrent.occupied && !mMoved && frame.timestamp - getLastMovement() >= kPullingTime) {
+        const microseconds lastMovement = getLastMovement();
+        if (mCurrent.dartCount == 0 || countKnown(mCurrent.empty) < 2) {
+            takeOut(mCurrent, mCurrent.before);
+        } else if (mPauseChecked != lastMovement) {
+            mPauseChecked = lastMovement;
+            if (areDartsGone(mCurrent, mCurrent.before, false)) {
+                takeOut(mCurrent, mCurrent.before);
+            }
+        }
     }
 }
 
@@ -382,7 +400,8 @@ void BoardWatcher::evaluate(microseconds now)
     const std::vector<DartView> views = compare(mCurrent.before, pictures);
     if (std::all_of(views.begin(), views.end(), [this](const DartView &view) {
             const int onBoard = countChangedOnBoard(view);
-            const bool touchesBoard = onBoard >= kTouchedPixels && view.change.pixels >= kDartLikePixels;
+            const bool touchesBoard
+                = onBoard >= kTouchedPixels && toReferenceArea(view.change.pixels, view.model.pictureSize) >= kDartLikePixels;
             return isUnchanged(onBoard) && !touchesBoard;
         })) {
         // Something in the room behind the board. The board itself didn't
@@ -448,7 +467,9 @@ BoardWatcher::Finding BoardWatcher::recognize(Reference &reference, const std::v
         return Finding::Unknown;
     }
     if (std::all_of(views.begin(), views.end(),
-                    [](const DartView &view) { return isUnchanged(view.change.pixels); })) {
+                    [](const DartView &view) {
+                        return isUnchanged(toReferenceArea(view.change.pixels, view.model.pictureSize));
+                    })) {
         accept(reference, pictures); // keeps up with slow changes of the light
         return Finding::Unchanged;
     }
@@ -574,7 +595,8 @@ std::vector<DartView> BoardWatcher::compare(const std::vector<cv::Mat> &before, 
 
 int BoardWatcher::countChangedOnBoard(const DartView &view) const
 {
-    return cv::countNonZero(view.change.mask & mCameras[view.camera].surface);
+    return toReferenceArea(cv::countNonZero(view.change.mask & mCameras[view.camera].surface),
+                           view.model.pictureSize);
 }
 
 bool BoardWatcher::isNowEmpty(const Reference &reference, const std::vector<cv::Mat> &pictures) const
@@ -593,7 +615,8 @@ bool BoardWatcher::isNowEmpty(const Reference &reference, const std::vector<cv::
         || findRemovedShare(views) > kRemovalShare;
 }
 
-bool BoardWatcher::areDartsGone(const Reference &reference, const std::vector<cv::Mat> &pictures) const
+bool BoardWatcher::areDartsGone(const Reference &reference, const std::vector<cv::Mat> &pictures,
+                                bool elsewhereToo) const
 {
     if (reference.darts.empty() || countKnown(reference.empty) < 2) {
         return false;
@@ -604,7 +627,7 @@ bool BoardWatcher::areDartsGone(const Reference &reference, const std::vector<cv
         for (const DartView &view : views) {
             const cv::Mat1b &where = dart[view.camera];
             const int size = where.empty() ? 0 : cv::countNonZero(where);
-            if (size < kMinDartView) {
+            if (toReferenceArea(size, view.model.pictureSize) < kMinDartView) {
                 continue;
             }
             ++judged;
@@ -616,7 +639,7 @@ bool BoardWatcher::areDartsGone(const Reference &reference, const std::vector<cv
             return false; // can't tell
         }
     }
-    return !isSomethingNew(reference, views); // like the next dart
+    return !elsewhereToo || !isSomethingNew(reference, views); // like the next dart
 }
 
 bool BoardWatcher::isSomethingNew(const Reference &reference, const std::vector<DartView> &views) const
@@ -627,11 +650,12 @@ bool BoardWatcher::isSomethingNew(const Reference &reference, const std::vector<
         for (const std::vector<cv::Mat1b> &dart : reference.darts) {
             if (!dart[view.camera].empty()) {
                 cv::Mat1b around;
-                cv::dilate(dart[view.camera], around, cv::Mat(), cv::Point(-1, -1), 5);
+                cv::dilate(dart[view.camera], around, cv::Mat(), cv::Point(-1, -1),
+                           std::max(1, cvRound(5 * getPixelScale(view.model.pictureSize))));
                 elsewhere.setTo(0, around);
             }
         }
-        newViews += cv::countNonZero(elsewhere) > kNewPixels ? 1 : 0;
+        newViews += toReferenceArea(cv::countNonZero(elsewhere), view.model.pictureSize) > kNewPixels ? 1 : 0;
     }
     return newViews >= 2;
 }

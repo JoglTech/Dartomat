@@ -24,7 +24,7 @@ constexpr int kMaxDampingAttempts = 8;
 constexpr double kConverged = 1e-7; // relative improvement
 
 constexpr std::size_t kExpectationCount = 5;
-constexpr double kUsualCenterOffset = 10; // pixels
+constexpr double kUsualCenterOffset = 10; // pixels of 1280x720
 constexpr double kUsualOuterDistortion = 0.1;
 constexpr double kUsualTangentialDistortion = 0.001;
 
@@ -52,14 +52,17 @@ std::vector<double> errorsOf(const FittedModel &model, const std::vector<Observa
 {
     std::vector<double> errors;
     errors.reserve(observations.size() + kExpectationCount);
+    // In pixels of a 1280x720 picture, so that the expectations below weigh
+    // the same with every camera.
+    const double scale = getPixelScale(model.camera.pictureSize);
     for (const Observation &observation : observations) {
-        errors.push_back(model.getError(observation));
+        errors.push_back(model.getError(observation) / scale);
     }
     // A single picture can hardly tell a lens that is off centre from a
     // camera that is turned; without a reason both stay as expected.
     const CameraModel &camera = model.camera;
-    errors.push_back(camera.centerOffset.x / kUsualCenterOffset);
-    errors.push_back(camera.centerOffset.y / kUsualCenterOffset);
+    errors.push_back(camera.centerOffset.x / (kUsualCenterOffset * scale));
+    errors.push_back(camera.centerOffset.y / (kUsualCenterOffset * scale));
     errors.push_back(camera.outerDistortion / kUsualOuterDistortion);
     errors.push_back(camera.tangentialDistortion[0] / kUsualTangentialDistortion);
     errors.push_back(camera.tangentialDistortion[1] / kUsualTangentialDistortion);

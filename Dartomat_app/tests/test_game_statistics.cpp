@@ -8,6 +8,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "core/game/Games.h"
 #include "storage/Database.h"
@@ -314,6 +315,86 @@ void testSplitscore()
            "splitscore: final score");
 }
 
+void testBobs27()
+{
+    Match match(config(GameType::Bobs27), { kAlice });
+    match.dart(1, Ring::Double); // 29
+    match.dart(1, Ring::Double); // 31
+    match.next();
+    for (int round = 2; round <= 21; ++round) {
+        match.misses();
+        if (match.game().getState() != GameState::InProgress) {
+            break;
+        }
+    }
+    expect(match.game().getState() == GameState::MatchFinished, "bob's 27: over once out");
+    const int finalScore = match.game().getPlayers()[0].getScore();
+    const GameTypeStatistics alice = computeGameTypeStatistics(GameType::Bobs27, kAlice, { match.result(kAlice) });
+    expect(finalScore <= 0 && has(alice, "Best score", finalScore), "bob's 27: the final score");
+    expect(has(alice, "Doubles hit", 200.0 / alice.dartsThrown), "bob's 27: 2 doubles hit");
+    expect(has(alice, "Games finished", 0), "bob's 27: out, not finished");
+}
+
+void testCheckout121()
+{
+    GameConfig cfg = config(GameType::Checkout121);
+    cfg.rounds = 6;
+    Match match(cfg, { kAlice });
+    match.dart(20, Ring::Treble); // 61
+    match.dart(11, Ring::Treble); // 28
+    match.next();
+    match.dart(14, Ring::Double); // checked out 121
+    match.next();
+    match.misses();               // the try at 122: three turns
+    match.misses();
+    match.misses();
+    match.dart(20, Ring::Treble); // the try at 121 again
+    match.next();
+    expect(match.game().getState() == GameState::MatchFinished, "121: over after 6 turns");
+
+    const GameTypeStatistics alice
+        = computeGameTypeStatistics(GameType::Checkout121, kAlice, { match.result(kAlice) });
+    expect(has(alice, "Checkouts", 1) && has(alice, "Highest checkout", 121), "121: one checkout, of 121");
+    expect(has(alice, "Success rate", 50.0), "121: one try made, one missed (the last one isn't over)");
+}
+
+void testTrendAndHits()
+{
+    GameConfig cfg = config(GameType::X01);
+    cfg.startingScore = 301;
+    std::vector<GameResult> games;
+    for (int i = 0; i < 2; ++i) {
+        Match match(cfg, { kAlice, kBob });
+        match.dart(20, Ring::Treble);
+        match.dart(i == 0 ? 20 : 1, Ring::Single);
+        match.dart(0, Ring::Miss);
+        GameResult result = match.result(0);
+        result.id = i + 1;
+        games.push_back(result);
+    }
+    const Trend trend = computeTrend(GameType::X01, kAlice, games);
+    expect(trend.label == "3-dart average" && trend.points.size() == 2, "trend: one point per game");
+    expect(trend.points.size() == 2 && std::abs(trend.points[0].value - 80) < 0.05
+               && std::abs(trend.points[1].value - 61) < 0.05 && trend.points[1].gameId == 2,
+           "trend: each game's own average, in order");
+
+    const std::vector<int> hits = countHitsByNumber(GameType::X01, kAlice, games);
+    expect(hits.size() == 22 && hits[19] == 3 && hits[0] == 1 && hits[21] == 2, "hits: by number, misses last");
+}
+
+void testFavouriteDouble()
+{
+    GameConfig cfg = config(GameType::X01);
+    cfg.startingScore = 32;
+    cfg.legsToWinSet = 2;
+    Match match(cfg, { kAlice });
+    match.dart(16, Ring::Double);
+    match.nextLeg();
+    match.dart(16, Ring::Double);
+    const GameTypeStatistics alice = computeGameTypeStatistics(GameType::X01, kAlice, { match.result(kAlice) });
+    expect(has(alice, "Favourite double", 16), "x01: D16 won both legs");
+}
+
 void testOnlyTheRequestedTypeCounts()
 {
     Match cricket(config(GameType::Cricket), { kAlice, kBob });
@@ -381,6 +462,10 @@ int main(int argc, char *argv[])
     testElimination();
     testKiller();
     testSplitscore();
+    testBobs27();
+    testCheckout121();
+    testTrendAndHits();
+    testFavouriteDouble();
     testOnlyTheRequestedTypeCounts();
     testUnreplayableGameStillCountsDarts();
     testDatabaseRoundTrip();

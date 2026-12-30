@@ -14,6 +14,10 @@ cv::Mat1b findBoardRegion(const CameraModel &model, double height, int reduction
 // Enough to contain a dart in the board, but not much of the room.
 inline constexpr double kDartSpace = 150; // mm
 
+// A number of pixels in a picture of this size, as it would be at 1280x720
+// (see getPixelScale()).
+int toReferenceArea(int pixels, const cv::Size &pictureSize);
+
 // The brightness (0 to 255) of the white beds, roughly.
 int findWhiteLevel(const cv::Mat &picture, const cv::Mat1b &region);
 

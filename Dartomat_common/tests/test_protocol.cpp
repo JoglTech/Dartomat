@@ -143,6 +143,9 @@ void testProblem()
     expect(!protocol.decode("PROBLEM"), "a problem needs a code");
     const auto ready = protocol.decode(protocol.encode(DeviceMessage::ready()));
     expect(ready && ready->getType() == DeviceMessageType::Ready, "Ready round-trips");
+    expect(protocol.encode(DeviceMessage::calibrate()) == "CALIBRATE", "Calibrate encodes");
+    const auto calibrate = protocol.decode("CALIBRATE");
+    expect(calibrate && calibrate->getType() == DeviceMessageType::Calibrate, "Calibrate decodes");
 }
 
 void testTakeout()

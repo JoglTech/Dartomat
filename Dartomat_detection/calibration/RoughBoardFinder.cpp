@@ -103,16 +103,17 @@ struct Ellipse
 };
 
 // The ellipse through as many of the points as possible (RANSAC).
-std::optional<Ellipse> findEllipse(const std::vector<cv::Point2d> &points, cv::RNG &random)
+// The scale is getPixelScale() of the picture.
+std::optional<Ellipse> findEllipse(const std::vector<cv::Point2d> &points, cv::RNG &random, double scale)
 {
     constexpr int kAttempts = 2000;
-    constexpr double kTolerance = 3; // pixels
-    constexpr std::size_t kMinSupport = 40;
+    const double tolerance = 3 * scale; // pixels
+    constexpr std::size_t kMinSupport = 40; // of 360 directions
 
-    const auto pointsOn = [&points](const cv::Matx33d &ellipse) {
+    const auto pointsOn = [&points, tolerance](const cv::Matx33d &ellipse) {
         std::vector<cv::Point2d> result;
         std::copy_if(points.begin(), points.end(), std::back_inserter(result),
-                     [&ellipse](const cv::Point2d &point) { return distanceTo(ellipse, point) < kTolerance; });
+                     [&ellipse, tolerance](const cv::Point2d &point) { return distanceTo(ellipse, point) < tolerance; });
         return result;
     };
 
@@ -148,25 +149,25 @@ bool isColored(const cv::Vec3f &pixel)
 }
 
 // Where the picture is red or green, without single noisy pixels.
-cv::Mat1b findColoredBeds(const cv::Mat3f &picture)
+cv::Mat1b findColoredBeds(const cv::Mat3f &picture, double scale)
 {
     cv::Mat1b colored(picture.size());
     std::transform(picture.begin(), picture.end(), colored.begin(),
                    [](const cv::Vec3f &pixel) { return static_cast<unsigned char>(isColored(pixel) ? 255 : 0); });
-    cv::medianBlur(colored, colored, 5);
+    cv::medianBlur(colored, colored, std::max(3, 2 * cvRound(2.5 * scale - 0.5) + 1)); // 5 at 1280x720
     return colored;
 }
 
 // Looks from the center in all directions and notes where a coloured bed ends.
-std::vector<cv::Point2d> findOuterColorEdges(const cv::Mat1b &colored, const cv::Point2d &center)
+std::vector<cv::Point2d> findOuterColorEdges(const cv::Mat1b &colored, const cv::Point2d &center, double scale)
 {
-    constexpr int kFirstDistance = 40; // beyond the bull
+    const int firstDistance = cvRound(40 * scale); // beyond the bull
     std::vector<cv::Point2d> edges;
     for (int angle = 0; angle < 360; ++angle) {
         const double radians = angle * std::numbers::pi / 180.0;
         const cv::Point2d direction(std::cos(radians), std::sin(radians));
         int run = 0;
-        for (int distance = kFirstDistance;; ++distance) {
+        for (int distance = firstDistance;; ++distance) {
             const cv::Point2d point = center + direction * distance;
             const cv::Point pixel(cvRound(point.x), cvRound(point.y));
             if (!cv::Rect(0, 0, colored.cols, colored.rows).contains(pixel)) {
@@ -267,7 +268,9 @@ CameraModel modelFrom(const cv::Matx33d &homography, const cv::Size &pictureSize
 
 cv::Point2d findBoardCenter(const cv::Mat &picture)
 {
-    // The voting works at half size.
+    // The voting works at half the size of a 1280x720 picture, whatever the
+    // camera's is.
+    const double reduction = 0.5 / getPixelScale(picture.size());
     constexpr int kCellSize = 4;
     constexpr int kLineLength = 300;
     constexpr int kLineStep = 3;
@@ -275,7 +278,7 @@ cv::Point2d findBoardCenter(const cv::Mat &picture)
 
     cv::Mat gray;
     cv::cvtColor(picture, gray, cv::COLOR_BGR2GRAY);
-    cv::resize(gray, gray, {}, 0.5, 0.5, cv::INTER_AREA);
+    cv::resize(gray, gray, {}, reduction, reduction, reduction < 1 ? cv::INTER_AREA : cv::INTER_LINEAR);
     cv::GaussianBlur(gray, gray, { 3, 3 }, 0);
     const std::vector<EdgePoint> edges = findStrongEdges(gray);
 
@@ -316,7 +319,8 @@ cv::Point2d findBoardCenter(const cv::Mat &picture)
         }
         center = products.inv() * sums;
     }
-    return { center[0] * 2 + 0.5, center[1] * 2 + 0.5 };
+    // Pixel centers have whole-numbered coordinates in both sizes.
+    return { (center[0] + 0.5) / reduction - 0.5, (center[1] + 0.5) / reduction - 0.5 };
 }
 
 cv::Mat balanceColors(const cv::Mat &picture, const cv::Point2d &center)
@@ -327,7 +331,10 @@ cv::Mat balanceColors(const cv::Mat &picture, const cv::Point2d &center)
     cv::GaussianBlur(balanced, balanced, { 3, 3 }, 0);
 
     // Around the bull nearly half of the area is white bed.
-    const cv::Rect area = cv::Rect(cvRound(center.x) - 150, cvRound(center.y) - 100, 300, 200)
+    const double scale = getPixelScale(picture.size());
+    const int width = cvRound(300 * scale);
+    const int height = cvRound(200 * scale);
+    const cv::Rect area = cv::Rect(cvRound(center.x) - width / 2, cvRound(center.y) - height / 2, width, height)
         & cv::Rect(0, 0, picture.cols, picture.rows);
     std::vector<cv::Vec3f> pixels;
     for (int y = area.y; y < area.br().y; ++y) {
@@ -363,12 +370,14 @@ cv::Mat balanceColors(const cv::Mat &picture, const cv::Point2d &center)
 std::vector<CameraModel> findRoughModels(const cv::Mat &balancedPicture, const cv::Point2d &center)
 {
     constexpr int kMaxEllipses = 3;
-    constexpr double kSameEllipse = 8; // pixels
-    std::vector<cv::Point2d> points = findOuterColorEdges(findColoredBeds(balancedPicture), center);
+    const double scale = getPixelScale(balancedPicture.size());
+    const double sameEllipse = 8 * scale; // pixels
+    std::vector<cv::Point2d> points
+        = findOuterColorEdges(findColoredBeds(balancedPicture, scale), center, scale);
     cv::RNG random(1); // the same picture always gives the same result
     std::vector<CameraModel> models;
     for (int i = 0; i < kMaxEllipses; ++i) {
-        const auto ellipse = findEllipse(points, random);
+        const auto ellipse = findEllipse(points, random, scale);
         if (!ellipse) {
             break;
         }
@@ -378,8 +387,8 @@ std::vector<CameraModel> findRoughModels(const cv::Mat &balancedPicture, const c
                 models.push_back(modelFrom(*homography, balancedPicture.size()));
             }
         }
-        std::erase_if(points, [&ellipse](const cv::Point2d &point) {
-            return distanceTo(ellipse->matrix, point) < kSameEllipse;
+        std::erase_if(points, [&ellipse, sameEllipse](const cv::Point2d &point) {
+            return distanceTo(ellipse->matrix, point) < sameEllipse;
         });
     }
     return models;

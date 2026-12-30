@@ -24,7 +24,9 @@ enum class GameType
     Elimination,
     Highscore,
     Killer,
-    Splitscore
+    Splitscore,
+    Bobs27,
+    Checkout121
 };
 
 // Rule for what a player must finish a leg on (X01, Elimination).

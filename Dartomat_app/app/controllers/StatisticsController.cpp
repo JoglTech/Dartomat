@@ -134,6 +134,10 @@ QVariantList StatisticsController::gameTypeStatistics(int playerId) const
                 case storage::StatValue::Format::Percent:
                     text = QString::number(value.value, 'f', 1) + QLatin1Char('%');
                     break;
+                case storage::StatValue::Format::Double:
+                    text = value.value >= 25 ? QStringLiteral("Bull")
+                                             : QStringLiteral("D%1").arg(static_cast<int>(value.value));
+                    break;
                 }
             }
             values.append(QVariantMap {
@@ -141,12 +145,29 @@ QVariantList StatisticsController::gameTypeStatistics(int playerId) const
                 { QStringLiteral("value"), text },
             });
         }
+        // The last games' first figure, for a small chart.
+        constexpr std::size_t kTrendGames = 30;
+        const storage::Trend trend = storage::computeTrend(type, playerId, games);
+        QVariantList trendValues;
+        const std::size_t first = trend.points.size() > kTrendGames ? trend.points.size() - kTrendGames : 0;
+        for (std::size_t i = first; i < trend.points.size(); ++i) {
+            trendValues.append(trend.points[i].value);
+        }
+        QVariantList hits;
+        for (const int count : storage::countHitsByNumber(type, playerId, games)) {
+            hits.append(count);
+        }
+
         result.append(QVariantMap {
             { QStringLiteral("gameType"), typeValue },
             { QStringLiteral("gamesPlayed"), stats.gamesPlayed },
             { QStringLiteral("gamesWon"), stats.gamesWon },
             { QStringLiteral("dartsThrown"), stats.dartsThrown },
             { QStringLiteral("values"), values },
+            { QStringLiteral("trendLabel"), QString::fromStdString(trend.label) },
+            { QStringLiteral("trendPercent"), trend.format == storage::StatValue::Format::Percent },
+            { QStringLiteral("trend"), trendValues },
+            { QStringLiteral("hits"), hits },
         });
     }
     return result;

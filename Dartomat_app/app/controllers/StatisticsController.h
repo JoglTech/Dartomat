@@ -52,7 +52,10 @@ public:
 
     // The player's figures per game type they played, in game-type order:
     // [{ gameType, gamesPlayed, gamesWon, dartsThrown,
-    //    values: [{ label, value (text, "–" if none yet) }] }]
+    //    values: [{ label, value (text, "–" if none yet) }],
+    //    trendLabel, trendPercent, trend: [the first figure of each of the
+    //    last 30 games, oldest first],
+    //    hits: [22 counts: the numbers 1-20, the bull, misses] }]
     Q_INVOKABLE QVariantList gameTypeStatistics(int playerId) const;
 
     // How well the board recognizes darts, over all saved games:

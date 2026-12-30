@@ -40,7 +40,8 @@ struct FoundDart
     bool removed = false; // it was there before and is gone now
 };
 
-// More changed pixels on the board than this in one camera are no dart.
+// More changed pixels on the board than this in one camera are no dart (in
+// a picture of 1280x720; see toReferenceArea()).
 inline constexpr int kMaxDartPixels = 14000;
 // Except in the one camera the dart is close to: there it may cover up to
 // this (measured: 14000-19400 at the edge next to a camera). That camera is

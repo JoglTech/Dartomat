@@ -173,6 +173,161 @@ Page {
                 }
             }
 
+            // --- Sound -----------------------------------------------------
+            SectionCard {
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignTop
+                Layout.preferredWidth: 1
+                title: qsTr("Sound")
+
+                AppSwitch {
+                    Layout.fillWidth: true
+                    visible: SoundController.effectsAvailable
+                    text: qsTr("Sound effects (darts, bust, checkout, takeout)")
+                    checked: SoundController.effectsEnabled
+                    onToggled: SoundController.effectsEnabled = checked
+                }
+                AppSwitch {
+                    Layout.fillWidth: true
+                    enabled: SoundController.speechAvailable
+                    text: qsTr("Caller: call every dart (“Treble twenty”)")
+                    checked: SoundController.callDarts
+                    onToggled: SoundController.callDarts = checked
+                }
+                AppSwitch {
+                    Layout.fillWidth: true
+                    enabled: SoundController.speechAvailable
+                    text: qsTr("Caller: call scores, “you require” and “Game shot”")
+                    checked: SoundController.callScores
+                    onToggled: SoundController.callScores = checked
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Label {
+                        text: qsTr("Volume")
+                        color: Theme.colors.text
+                    }
+                    Slider {
+                        id: volumeSlider
+                        Layout.fillWidth: true
+                        from: 0
+                        to: 1
+                        value: SoundController.volume
+                        onMoved: SoundController.volume = value
+
+                        background: Rectangle {
+                            x: volumeSlider.leftPadding
+                            y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
+                            width: volumeSlider.availableWidth
+                            height: 4
+                            radius: 2
+                            color: Theme.colors.surfaceAlt
+                            Rectangle {
+                                width: volumeSlider.visualPosition * parent.width
+                                height: parent.height
+                                radius: 2
+                                color: Theme.colors.primary
+                            }
+                        }
+                        handle: Rectangle {
+                            x: volumeSlider.leftPadding + volumeSlider.visualPosition * (volumeSlider.availableWidth - width)
+                            y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
+                            implicitWidth: 20
+                            implicitHeight: 20
+                            radius: 10
+                            color: Theme.colors.primary
+                        }
+                    }
+                    AppButton {
+                        kind: AppButton.Flat
+                        text: qsTr("Test")
+                        onClicked: SoundController.test()
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: !SoundController.effectsAvailable || !SoundController.speechAvailable
+                    text: !SoundController.speechAvailable
+                          ? (Qt.platform.os === "linux"
+                             ? qsTr("No voice for the caller. Install it with “sudo apt install qt6-speech-speechd-plugin speech-dispatcher espeak-ng”, then restart the app.")
+                             : qsTr("No voice for the caller on this system."))
+                          : qsTr("Sound effects aren't available in this build.")
+                    color: Theme.colors.textMuted
+                    font.pixelSize: Theme.fonts.sizeSmall
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+            // --- Diagnostics -----------------------------------------------
+            // Not on phones and tablets: they have no cameras of their own.
+            SectionCard {
+                id: diagnosticsCard
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignTop
+                Layout.preferredWidth: 1
+                visible: Qt.platform.os !== "ios" && Qt.platform.os !== "android"
+                title: qsTr("Diagnostics")
+
+                property string result: ""
+                property bool failed: false
+
+                Component.onCompleted: DiagnosticsController.refresh()
+
+                Connections {
+                    target: DiagnosticsController
+                    function onExportFinished(path) {
+                        diagnosticsCard.failed = false
+                        diagnosticsCard.result = qsTr("Saved: %1").arg(path)
+                    }
+                    function onExportFailed(message) {
+                        diagnosticsCard.failed = true
+                        diagnosticsCard.result = message
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: DiagnosticsController.hasDetectionLog || DiagnosticsController.unclearCount > 0
+                          ? qsTr("Packs the camera detection's log and the pictures of darts it didn't recognize (%n) into one ZIP file, to send on. Players and games aren't included.", "", DiagnosticsController.unclearCount)
+                          : qsTr("The cameras haven't run on this computer yet. The file then only describes the app and the board. With the Pi, its pictures stay on the Pi (~/.local/share/dartomat/unclear).")
+                    color: Theme.colors.textMuted
+                    font.pixelSize: Theme.fonts.sizeSmall
+                    wrapMode: Text.WordWrap
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    AppButton {
+                        text: DiagnosticsController.busy ? qsTr("Saving…") : qsTr("Save diagnostics file")
+                        enabled: !DiagnosticsController.busy
+                        onClicked: {
+                            diagnosticsCard.result = ""
+                            DiagnosticsController.exportDiagnostics()
+                        }
+                    }
+                    AppButton {
+                        kind: AppButton.Flat
+                        visible: DiagnosticsController.lastExport !== "" && !diagnosticsCard.failed
+                                 && diagnosticsCard.result !== ""
+                        text: qsTr("Show in folder")
+                        onClicked: Qt.openUrlExternally(DiagnosticsController.lastExportFolder)
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: diagnosticsCard.result !== ""
+                    text: diagnosticsCard.result
+                    color: diagnosticsCard.failed ? Theme.colors.danger : Theme.colors.text
+                    font.pixelSize: Theme.fonts.sizeSmall
+                    wrapMode: Text.WrapAnywhere
+                }
+            }
+
             // --- Game defaults --------------------------------------------
             SectionCard {
                 Layout.fillWidth: true
@@ -268,6 +423,9 @@ Page {
                             required property var modelData
                             Layout.fillWidth: true
                             text: modelData.name
+                            // A chosen one that isn't there: used without being
+                            // listed otherwise, with "not available" messages.
+                            textColor: modelData.missing ? Theme.colors.warning : Theme.colors.text
                             checked: camerasCard.chosen.indexOf(modelData.id) >= 0
                             onToggled: {
                                 const ids = SettingsController.localCameraIds.filter(id => id !== modelData.id)

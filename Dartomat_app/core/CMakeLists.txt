@@ -18,6 +18,12 @@ add_library(DartomatCore STATIC
     game/HighscoreGame.cpp
     game/KillerGame.cpp
     game/SplitscoreGame.cpp
+    game/Bobs27Game.cpp
+    game/Checkout121Game.cpp
+    caller/Caller.cpp
+    caller/Caller.h
+    util/ZipWriter.cpp
+    util/ZipWriter.h
     game/GameState.h
     scoring/ScoringEngine.cpp
     scoring/ScoringEngine.h

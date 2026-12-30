@@ -5,6 +5,15 @@
 
 namespace dartomat::detection {
 
+double getPixelScale(const cv::Size &pictureSize)
+{
+    constexpr double kReferenceArea = 1280.0 * 720.0;
+    if (pictureSize.empty()) {
+        return 1;
+    }
+    return std::sqrt(static_cast<double>(pictureSize.area()) / kReferenceArea);
+}
+
 namespace {
 
 constexpr int kUndistortSteps = 20;

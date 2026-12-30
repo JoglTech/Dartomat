@@ -339,7 +339,7 @@ Eight games instead of X01 only, chosen by the user: **X01** (now with a free st
 
 ## Phase 10 — Local Tournaments (requested 2026-12-23, done 2026-12-23)
 
-Offline tournaments on one device; the online ideas (player cards, XP, achievements, seasons) wait for the online mode, to be discussed next.
+Offline tournaments on one device; the online ideas (player cards, XP, achievements, seasons) wait for the online mode, to be discussed next. The Offline/Online switch on the home page was removed again (2026-12-30, the user: concentrating on a stable offline version first); the online mode is postponed.
 
 - [x] Formats (`core::Tournament`, `core/tournament/`):
   - **Knockout**: single elimination, standard seeding (1 v 8, 4 v 5, 2 v 7, 3 v 6); a field that isn't a power of two gives the top seeds a bye. 3-64 players
@@ -350,6 +350,19 @@ Offline tournaments on one device; the online ideas (player cards, XP, achieveme
 - [x] Storage (schema 4, migrated in place from 1-3): `tournaments` (name, format, groups, game config), `tournament_players` (seed order), `tournament_results` (in the order recorded). The schedule isn't stored: it is rebuilt from the player count, the settings and the replayed results
 - [x] UI: "Tournaments" on the home page; list with progress and winners plus a hall of fame (titles per player); new tournament (name, format, groups, random draw or seeded in the order picked, game and options); tournament page with up next (Play), all matches, group tables (qualifying places marked) and the bracket (with byes and connecting lines); the winner glows green. After a tournament match the game page leads back to the tournament instead of offering a rematch. Deleting a tournament keeps its games
 - [x] Tests: `test_tournament` (schedules, byes, advancing, tie-breaks, refused setups, rebuild by replay), `test_tournament_controller` (whole tournaments played through the real `GameController`, other games in between, reload), `test_storage` (round trip, migration from 3)
+
+## Phase 11 — Offline extras (requested 2026-12-30, done 2026-12-30)
+
+From the list of offline improvements the user picked: a diagnostics export, training games, sound with an English caller, statistics over time with small charts.
+
+- [x] **Diagnostics export** (Settings > Diagnostics, desktop only): "Save diagnostics file" packs the camera detection's logs (`detection.log*`) and the pictures of darts it didn't recognize (`unclear/`) from the app's data folder into `Dartomat-diagnostics-<date>.zip` in Downloads (the data folder if there is none), plus `info.txt` (app, system, Qt, board, chosen cameras, sound). Players, games and the database aren't included. Written in a background thread through `.part` + rename; files the detection deletes meanwhile are left out and counted. "Show in folder" opens it. A Pi keeps its own pictures (`~/.local/share/dartomat/unclear` there). `DiagnosticsController`; `core::ZipWriter` writes plain stored ZIPs (CRC-32, UTF-8 names, no ZIP64), because Qt's ZIP writer is private API (an extra Ubuntu package); checked with unzip, Python and macOS ditto
+- [x] **Training games** (game types 8 and 9, appended):
+  - **Bob's 27** (official rules): start 27; round n aims at Dn (round 21: the bull, 50); each hit adds the double's points, a turn without a hit takes them away; at 0 or below you're out. Highest score wins; out players keep their last score
+  - **121 Checkout**: check out the target in 9 darts (3 turns) on a double; made it: target + 1, missed: target - 1 but never below 121; X01 bust rules; the most checkouts win, then the highest target checked out. Option: turns (3-99, default 30)
+  - Doubles practice is Around the Clock "doubles only"; the 99-dart scoring practice is Highscore with 33 rounds (the limit was raised to 33)
+- [x] **Sound and caller** (`SoundController`): synthesized sounds (`tools/make_sounds.py`, 22 kHz WAVs: hit, miss, bust, checkout, maximum, win, takeout) for every dart, the bust (and HALVED/OUT/MISSED), a checkout, 180, the win and the takeout; an English caller (system voice, British if there is one) calls every dart ("Treble twenty", "Bullseye"), the X01 turn's score ("One hundred and eighty!"), "Alice, you require forty" before a finish (2-170 except the bogey numbers, double out), "Game shot[, and the match]!", "Bust", "Checkout!", "Game on!". Darts filled in as misses by Next aren't called. Settings: effects, calling darts, calling scores, volume, test. Qt Multimedia and Qt TextToSpeech are optional: missing -- or of another version than the rest of Qt, which crashes on start (Homebrew on the dev Mac: qtbase 6.12.1 next to qtspeech 6.11.1) -- the app is built silent. Linux needs `qt6-speech-speechd-plugin` and speech-dispatcher for the voice (Recommends of the .deb); the macOS DMG includes the FFmpeg backend (+20 MB)
+- [x] **Statistics over time**: per player and game a line chart of the main value over the last 30 games (X01 average, Bob's 27 doubles hit, 121 success rate, ...) with low/high, and a bar chart of the darts by number (1-20, bull, miss, the most hit marked); X01 also shows the favourite double. Plain QML (Canvas and bars), no Qt Graphs
+- [x] Tests: `test_games` (Bob's 27, 121), `test_game_statistics` (both, trend, hits, favourite double), `test_caller`, `test_sound_controller` (what is played and said through the real `GameController`), `test_zip_writer`, `test_diagnostics`
 
 ---
 

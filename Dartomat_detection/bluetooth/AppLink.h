@@ -27,6 +27,7 @@ class AppLink : public QObject
 
 public:
     using ProblemSource = std::function<std::optional<common::DeviceMessage>()>;
+    using CommandHandler = std::function<void(const common::DeviceMessage &command)>;
 
     // The logger must outlive the link.
     AppLink(std::unique_ptr<LinePeripheral> peripheral, const common::DeviceCapabilities &capabilities, Logger &logger,
@@ -36,6 +37,9 @@ public:
     // moment, e.g. a missing camera. The app is told when it connects, and
     // reminded in case a message got lost.
     void setProblemSource(ProblemSource source);
+    // Set before start(). What the app asks for (CALIBRATE), called in the
+    // link's thread.
+    void setCommandHandler(CommandHandler handler);
 
     void start();
 
@@ -56,6 +60,7 @@ private:
     Logger &mLogger;
     common::DartomatProtocol mProtocol;
     ProblemSource mProblemSource;
+    CommandHandler mCommandHandler;
     QTimer mHeartbeatTimer;
     QTimer mReminderTimer;
     QElapsedTimer mSinceGreeting;

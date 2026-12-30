@@ -123,6 +123,18 @@ bool DartDetector::isCalibrated() const
     return mCalibration.isComplete();
 }
 
+void DartDetector::recalibrate()
+{
+    mLogger.info("Calibrating all cameras anew, as asked");
+    for (std::size_t camera = 0; camera < mCameras.getCameraCount(); ++camera) {
+        // Without any model the detection starts afresh, as after connecting:
+        // what the board looks like then is the empty board, nothing counted.
+        // So this also gets it out of a state it doesn't find out of alone.
+        mDetection.setModel(camera, std::nullopt);
+        mCalibration.recalibrate(camera);
+    }
+}
+
 void DartDetector::onCameraStatusChanged(std::size_t camera, bool working)
 {
     const std::string name = mCameras.getCameraName(camera);

@@ -113,12 +113,16 @@ private:
     // Compares with the cameras' pictures from before; leaves out cameras
     // that have none.
     std::vector<DartView> compare(const std::vector<cv::Mat> &before, const std::vector<cv::Mat> &after) const;
+    // As at 1280x720, see toReferenceArea().
     int countChangedOnBoard(const DartView &view) const;
     bool isEmpty(const Reference &reference, const std::vector<cv::Mat> &pictures) const;
     // After darts were removed: the only way a turn ends.
     bool isNowEmpty(const Reference &reference, const std::vector<cv::Mat> &pictures) const;
-    // Every dart of this turn is gone, whatever else changed on the board.
-    bool areDartsGone(const Reference &reference, const std::vector<cv::Mat> &pictures) const;
+    // Every dart of this turn is gone, whatever else changed on the board --
+    // and, with elsewhereToo, nothing new appeared where none of them was
+    // (the next dart).
+    bool areDartsGone(const Reference &reference, const std::vector<cv::Mat> &pictures,
+                      bool elsewhereToo = true) const;
     void rememberDart(Reference &reference, const std::vector<DartView> &views) const;
     // Changed in two cameras where no dart of this turn was.
     bool isSomethingNew(const Reference &reference, const std::vector<DartView> &views) const;
@@ -137,6 +141,9 @@ private:
     // empty board ends the turn (a takeout); this ends with it or the next
     // dart.
     bool mPulling;
+    // The last movement after which the board was checked for darts left
+    // while pulling paused: checked once per pause, not with every frame.
+    std::optional<std::chrono::microseconds> mPauseChecked;
     bool mMoved; // something may have changed since the last evaluation
     std::chrono::microseconds mNextEvaluation;
     std::chrono::microseconds mNextRoutineCheck; // even if nothing moves: the light changes slowly

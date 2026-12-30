@@ -56,6 +56,10 @@ public:
     // The device currently connected/connecting (or last used), if any.
     const QBluetoothDeviceInfo &getCurrentDevice() const;
 
+    // Sends a command to the connected device (CALIBRATE); false if none is
+    // connected.
+    bool sendMessage(const common::DeviceMessage &message);
+
     // Stable id for a device across scans: the BLE UUID on macOS/iOS
     // (which never expose MAC addresses), the address elsewhere.
     static QString deviceIdOf(const QBluetoothDeviceInfo &device);

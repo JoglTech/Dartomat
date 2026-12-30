@@ -775,15 +775,131 @@ void testRoundCounting()
     expect(game.getRound() == 2 && game.getCurrentPlayerIndex() == 0, "round 2 starts with the first player");
 }
 
+// --- Bob's 27 --------------------------------------------------------------
+
+void testBobs27Scoring()
+{
+    Bobs27Game game;
+    game.startGame({ "Alice", "Bob" }, configFor(GameType::Bobs27));
+    expect(score(game, 0) == 27 && game.getTargetText() == "D1", "bob's 27: start with 27, aim at D1");
+    turn(game, { d(1), d(1), kMiss });
+    expect(score(game, 0) == 31, "bob's 27: each D1 adds 2");
+    turn(game, { s(1), t(1), kMiss });
+    expect(score(game, 1) == 25, "bob's 27: no double 1 takes 2 away");
+    expect(game.getTargetText() == "D2", "bob's 27: round 2 aims at D2");
+    turn(game, { kMiss, kMiss, kMiss });
+    expect(score(game, 0) == 27, "bob's 27: a missed D2 takes 4 away");
+    turn(game, { d(2) });
+    expect(score(game, 1) == 29, "bob's 27: a turn ended early after a hit loses nothing");
+}
+
+void testBobs27OutAndUndo()
+{
+    Bobs27Game game;
+    game.startGame({ "Alice" }, configFor(GameType::Bobs27));
+    for (int round = 1; round <= 4; ++round) {
+        turn(game, { kMiss, kMiss, kMiss }); // 25, 21, 15, 7
+    }
+    expect(score(game, 0) == 7 && game.getState() == GameState::InProgress, "bob's 27: 7 left after four misses");
+    game.recordThrow(kMiss);
+    game.recordThrow(kMiss);
+    game.recordThrow(kMiss);
+    expect(score(game, 0) == -3 && game.isPlayerOut(0) && game.getTurnNote() == "OUT",
+           "bob's 27: below 0 is out");
+    expect(game.getState() == GameState::MatchFinished, "bob's 27: alone and out ends the game");
+    game.undoLastThrow();
+    expect(score(game, 0) == 7 && !game.isPlayerOut(0) && game.getState() == GameState::InProgress,
+           "bob's 27: undo brings the player back");
+}
+
+void testBobs27OthersPlayOn()
+{
+    Bobs27Game game;
+    game.startGame({ "Alice", "Bob" }, configFor(GameType::Bobs27));
+    for (int round = 1; round <= 5; ++round) {
+        turn(game, { kMiss, kMiss, kMiss });
+        turn(game, { d(round) });
+    }
+    expect(game.isPlayerOut(0) && !game.isPlayerOut(1), "bob's 27: Alice is out after five missed rounds");
+    expect(game.getRound() == 6 && game.getCurrentPlayerIndex() == 1 && game.getTargetText() == "D6",
+           "bob's 27: Bob plays on alone");
+}
+
+void testBobs27FullGame()
+{
+    Bobs27Game game;
+    game.startGame({ "Alice" }, configFor(GameType::Bobs27));
+    for (int round = 1; round <= 20; ++round) {
+        turn(game, { d(round) });
+    }
+    expect(score(game, 0) == 27 + 420 && game.getTargetText() == "Bull", "bob's 27: D1-D20 add 420, then the bull");
+    game.recordThrow(kOuterBull);
+    expect(score(game, 0) == 447, "bob's 27: the outer bull isn't the double bull");
+    game.recordThrow(kInnerBull);
+    game.recordThrow(kMiss);
+    expect(score(game, 0) == 497 && game.getState() == GameState::MatchFinished && game.getLastLegWinnerIndex() == 0,
+           "bob's 27: the bullseye adds 50 and the game ends after the bull round");
+}
+
+// --- 121 Checkout ----------------------------------------------------------
+
+void testCheckout121Tries()
+{
+    Checkout121Game game;
+    game.startGame({ "Alice" }, configFor(GameType::Checkout121));
+    expect(score(game, 0) == 121 && game.getTargetText() == "121 · 1/3", "121: first try at 121, turn 1 of 3");
+    turn(game, { t(20), t(11), kMiss }); // 28 left
+    expect(score(game, 0) == 28 && game.getTargetText() == "121 · 2/3", "121: second turn of the try");
+    game.recordThrow(d(14));
+    expect(game.isTurnComplete() && game.getTurnNote() == "CHECKOUT", "121: checked out, the turn ends");
+    expect(score(game, 0) == 122 && game.getTarget(0) == 122 && game.getCheckouts(0) == 1
+               && game.getBestTarget(0) == 121,
+           "121: the next target is one higher");
+    game.endTurn();
+    expect(game.getTargetText() == "122 · 1/3", "121: a new try starts");
+
+    turn(game, { t(20), t(20), s(1) }); // 122 - 121 = 1 left: bust
+    expect(score(game, 0) == 122, "121: 1 left is a bust, the turn doesn't count");
+    turn(game, { t(20), t(17), s(11) }); // 0 without a double
+    expect(score(game, 0) == 122, "121: 0 without a double is a bust");
+    game.recordThrow(s(20));
+    game.recordThrow(kMiss);
+    game.recordThrow(kMiss);
+    expect(game.getTurnNote() == "MISSED" && score(game, 0) == 121 && game.getTarget(0) == 121,
+           "121: not checked out in 9 darts, one lower");
+    game.endTurn();
+    for (int i = 0; i < 3; ++i) {
+        turn(game, { kMiss, kMiss, kMiss });
+    }
+    expect(game.getTarget(0) == 121, "121: never below 121");
+}
+
+void testCheckout121End()
+{
+    Checkout121Game game;
+    GameConfig config = configFor(GameType::Checkout121);
+    config.rounds = 3;
+    game.startGame({ "Alice", "Bob" }, config);
+    turn(game, { t(20), t(11), kMiss });
+    turn(game, { kMiss, kMiss, kMiss });
+    turn(game, { d(14) });
+    turn(game, { kMiss, kMiss, kMiss });
+    turn(game, { kMiss, kMiss, kMiss });
+    expect(game.getState() == GameState::InProgress, "121: Bob still has his third turn");
+    turn(game, { kMiss, kMiss, kMiss });
+    expect(game.getState() == GameState::MatchFinished && game.getLastLegWinnerIndex() == 0,
+           "121: after the turns, the most checkouts win");
+}
+
 void testFactory()
 {
-    for (int value = 0; value <= static_cast<int>(GameType::Splitscore); ++value) {
+    for (int value = 0; value <= static_cast<int>(GameType::Checkout121); ++value) {
         expect(isValidGameType(value), "game type " + std::to_string(value) + " is valid");
         const auto type = static_cast<GameType>(value);
         expect(createGame(type)->getType() == type, "the factory makes " + gameName(type));
         expect(!gameName(type).empty(), "every game has a name");
     }
-    expect(!isValidGameType(-1) && !isValidGameType(8), "out-of-range game types are invalid");
+    expect(!isValidGameType(-1) && !isValidGameType(10), "out-of-range game types are invalid");
 }
 
 } // namespace
@@ -819,6 +935,12 @@ int main()
     testSplitscoreFullGame();
     testLegsAndStarterForRoundGames();
     testRoundCounting();
+    testBobs27Scoring();
+    testBobs27OutAndUndo();
+    testBobs27OthersPlayOn();
+    testBobs27FullGame();
+    testCheckout121Tries();
+    testCheckout121End();
     testFactory();
 
     if (gFailures == 0) {

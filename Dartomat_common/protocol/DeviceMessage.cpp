@@ -60,6 +60,11 @@ DeviceMessage DeviceMessage::ready()
     return DeviceMessage(DeviceMessageType::Ready);
 }
 
+DeviceMessage DeviceMessage::calibrate()
+{
+    return DeviceMessage(DeviceMessageType::Calibrate);
+}
+
 DeviceMessageType DeviceMessage::getType() const
 {
     return mType;

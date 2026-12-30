@@ -84,8 +84,9 @@ else()
         "qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, \
 qml6-module-qtquick-templates, qml6-module-qtqml-workerscript, libqt6sql6-sqlite")
     # Bluetooth needs the BlueZ daemon; without it the app still works with
-    # darts entered by hand.
-    set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "bluez")
+    # darts entered by hand. The caller speaks through speech-dispatcher
+    # (with its Qt plugin); without them the app is just quiet.
+    set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "bluez, qt6-speech-speechd-plugin, speech-dispatcher")
 endif()
 
 include(CPack)
